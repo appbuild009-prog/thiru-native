@@ -19,9 +19,20 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -38,6 +49,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var btnListen: Button
 
     private val conversationHistory = mutableListOf<String>()
+
+    private val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
+
+    // ಮುಂದೆ ಇಲ್ಲಿ ನಿನ್ನ AI API Key ಸೇರಿಸಬಹುದು (ಖಾಲಿ ಇದ್ದರೆ ಸುರಕ್ಷಿತ ಸ್ಥಳೀಯ/ಫಾಲ್‌ಬ್ಯಾಕ್ ಉತ್ತರ ಬಳಸುತ್ತದೆ)
+    private val aiApiKey: String = ""
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -229,14 +251,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
 
                     tvStatus.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
-                    val reply = generateThiruReply(userText)
-                    recordTurn(userText, reply)
+                    tvResult.text = "ನೀವು: $userText\n\nತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
 
-                    updateState(
-                        status = "ತಿರು ಉತ್ತರ",
-                        result = "ನೀವು: $userText\n\nತಿರು: $reply",
-                        speakText = reply
-                    )
+                    processUserQueryWithAiBrain(userText)
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
@@ -292,8 +309,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         }
     }
-
-    private fun stopListeningSafely(resetStatus: Boolean) {
+        private fun stopListeningSafely(resetStatus: Boolean) {
         try {
             if (isListening) {
                 speechRecognizer?.stopListening()
@@ -355,31 +371,117 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun generateThiruReply(rawInput: String): String {
+    private fun processUserQueryWithAiBrain(userText: String) {
+        // ವೇಗದ ಸ್ಥಳೀಯ ಕಮಾಂಡ್‌ಗಳಿಗೆ ತಕ್ಷಣ ಉತ್ತರ ಕೊಡುತ್ತೇವೆ
+        val instantReply = checkInstantLocalCommands(userText)
+        if (instantReply != null) {
+            deliverReply(userText, instantReply)
+            return
+        }
+
+        // API Key ಇಲ್ಲದಿದ್ದರೆ ಸುರಕ್ಷಿತ ಫಾಲ್‌ಬ್ಯಾಕ್ ಉತ್ತರ ಕೊಡುತ್ತೇವೆ (ಯಾವುದೇ ಕ್ರ್ಯಾಶ್ ಇಲ್ಲ)
+        if (aiApiKey.isBlank()) {
+            val fallback = generateLocalFallbackReply(userText)
+            deliverReply(userText, fallback)
+            return
+        }
+
+        askAiApiSafely(userText)
+    }
+
+    private fun checkInstantLocalCommands(rawInput: String): String? {
         val text = rawInput.lowercase(Locale.ROOT)
-
         return when {
-            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hi", "hello", "namaskara")) ->
-                "ನಮಸ್ಕಾರ! ನಾನು ತಿರು. ಇಂದು ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
-
-            containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
-                "ನಾನು ತುಂಬಾ ಚೆನ್ನಾಗಿದ್ದೇನೆ, ಧನ್ಯವಾದ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಏನು ಕೆಲಸ ಮಾಡೋಣ?"
-
             containsAny(text, listOf("ಸಮಯ", "ಟೈಮ್", "time", "ಎಷ್ಟು ಗಂಟೆ")) -> {
                 val currentTime = SimpleDateFormat("hh:mm a", Locale("kn", "IN")).format(Date())
                 "ಈಗಿನ ಸಮಯ $currentTime."
             }
-
             containsAny(text, listOf("ದಿನಾಂಕ", "ತಾರೀಕು", "date", "ಇವತ್ತು ಯಾವ ದಿನ")) -> {
                 val currentDate = SimpleDateFormat("dd MMMM yyyy, EEEE", Locale("kn", "IN")).format(Date())
                 "ಇವತ್ತಿನ ದಿನಾಂಕ $currentDate."
             }
+            else -> null
+        }
+    }
+
+    private fun askAiApiSafely(userText: String) {
+        try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${aiApiKey.trim()}"
+            val systemPrompt = "ನೀನು ತಿರು (Thiru) ಎಂಬ ನೆಕ್ಸ್ಟ್ ಲೆವೆಲ್ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ಬಳಕೆದಾರರ ಭಾಷೆಗೆ (ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್) ತಕ್ಕಂತೆ ಚಿಕ್ಕದಾಗಿ, ಸ್ಪಷ್ಟವಾಗಿ, ಸ್ನೇಹಪರವಾಗಿ ಉತ್ತರಿಸು."
+            val combinedPrompt = "$systemPrompt\n\nಬಳಕೆದಾರ: $userText"
+
+            val partObj = JSONObject().put("text", combinedPrompt)
+            val contentObj = JSONObject().put("parts", JSONArray().put(partObj))
+            val payload = JSONObject().put("contents", JSONArray().put(contentObj))
+
+            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
+            val request = Request.Builder()
+                .url(url)
+                .post(body)
+                .build()
+
+            httpClient.newCall(request).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val fallback = generateLocalFallbackReply(userText)
+                        deliverReply(userText, fallback)
+                    }
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val responseBodyStr = response.use { res ->
+                        if (!res.isSuccessful) null else res.body?.string()
+                    }
+                    val parsedText = extractGeminiTextSafely(responseBodyStr)
+
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        val finalReply = if (!parsedText.isNullOrBlank()) {
+                            parsedText.trim()
+                        } else {
+                            generateLocalFallbackReply(userText)
+                        }
+                        deliverReply(userText, finalReply)
+                    }
+                }
+            })
+        } catch (_: Exception) {
+            val fallback = generateLocalFallbackReply(userText)
+            deliverReply(userText, fallback)
+        }
+    }
+
+    private fun extractGeminiTextSafely(jsonStr: String?): String? {
+        if (jsonStr.isNullOrBlank()) return null
+        return try {
+            val root = JSONObject(jsonStr)
+            val candidates = root.optJSONArray("candidates") ?: return null
+            val firstCandidate = candidates.optJSONObject(0) ?: return null
+            val content = firstCandidate.optJSONObject("content") ?: return null
+            val parts = content.optJSONArray("parts") ?: return null
+            val firstPart = parts.optJSONObject(0) ?: return null
+            firstPart.optString("text", null)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun generateLocalFallbackReply(rawInput: String): String {
+        val text = rawInput.lowercase(Locale.ROOT)
+
+        return when {
+            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hi", "hello", "namaskara", "ತಿರು")) ->
+                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು, ಹೌ ಕ್ಯಾನ್ ಐ ಹೆಲ್ಪ್ ಯು? ನಮಸ್ಕಾರ! ನಾನು ತಿರು."
+
+            containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
+                "ನಾನು ತುಂಬಾ ಚೆನ್ನಾಗಿದ್ದೇನೆ, ಧನ್ಯವಾದ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಏನು ಕೆಲಸ ಮಾಡೋಣ?"
 
             containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
-                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ನೇಟಿವ್ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ಹಂತ ಹಂತವಾಗಿ ಇನ್ನಷ್ಟು ಸ್ಮಾರ್ಟ್ ಆಗುತ್ತಿದ್ದೇನೆ."
+                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ನೆಕ್ಸ್ಟ್ ಲೆವೆಲ್ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್."
 
             containsAny(text, listOf("ಏನು ಮಾಡಬಲ್ಲೆ", "ಏನು ಮಾಡ್ತೀಯ", "ಸಹಾಯ", "help", "features")) ->
-                "ನಾನು ನಿಮ್ಮ ಮಾತು ಕೇಳಿಸಿಕೊಳ್ಳಬಲ್ಲೆ, ಸಮಯ ಮತ್ತು ದಿನಾಂಕ ಹೇಳಬಲ್ಲೆ, ಹಾಗೂ ಸಂಭಾಷಣೆಯಲ್ಲಿ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ಮುಂದಿನ ದಿನಗಳಲ್ಲಿ ರಿಮೈಂಡರ್ ಮತ್ತು ಹೆಚ್ಚಿನ ಫೀಚರ್‌ಗಳು ಬರುತ್ತವೆ."
+                "ನಾನು ನಿಮ್ಮ ಮಾತು ಕೇಳಿಸಿಕೊಳ್ಳಬಲ್ಲೆ, ಸಮಯ ಮತ್ತು ದಿನಾಂಕ ಹೇಳಬಲ್ಲೆ, ಹಾಗೂ ಸಂಭಾಷಣೆಯಲ್ಲಿ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ರಿಮೈಂಡರ್ ಮತ್ತು GPS ಫೀಚರ್‌ಗಳನ್ನು ಹಂತ ಹಂತವಾಗಿ ಸೇರಿಸುತ್ತಿದ್ದೇವೆ."
 
             containsAny(text, listOf("ಧನ್ಯವಾದ", "ಥ್ಯಾಂಕ್ಸ್", "thank you", "thanks")) ->
                 "ನಿಮಗೆ ಸ್ವಾಗತ! ಇನ್ನೇನಾದರೂ ಸಹಾಯ ಬೇಕೇ?"
@@ -388,8 +490,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ. ಶುಭವಾಗಲಿ!"
 
             else ->
-                "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದರ ಬಗ್ಗೆ ಇನ್ನಷ್ಟು ವಿವರವಾಗಿ ಹೇಳಿದರೆ ನಾನು ಸರಿಯಾಗಿ ಉತ್ತರಿಸಲು ಸಹಾಯ ಮಾಡಬಲ್ಲೆ."
+                "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. AI ಬ್ರೈನ್ ಲೈವ್ ಕನೆಕ್ಷನ್ ಜೋಡಿಸಿದಾಗ ಇಂತಹ ಎಲ್ಲಾ ಪ್ರಶ್ನೆಗಳಿಗೂ ನೇರವಾಗಿ ಸ್ಮಾರ್ಟ್ ಉತ್ತರ ಕೊಡುತ್ತೇನೆ."
         }
+    }
+
+    private fun deliverReply(userText: String, reply: String) {
+        recordTurn(userText, reply)
+        updateState(
+            status = "ತಿರು ಉತ್ತರ",
+            result = "ನೀವು: $userText\n\nತಿರು: $reply",
+            speakText = reply
+        )
     }
 
     private fun containsAny(source: String, keywords: List<String>): Boolean {
