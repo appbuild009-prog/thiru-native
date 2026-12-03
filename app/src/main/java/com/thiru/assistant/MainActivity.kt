@@ -1,13 +1,19 @@
 package com.thiru.assistant
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +27,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
+    private var audioManager: AudioManager? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+
     private var isTtsReady = false
     private var isListening = false
 
@@ -33,8 +42,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        if (isFinishing || isDestroyed) return@registerForActivityResult
         if (isGranted) {
-            startListening()
+            startListeningSafely()
         } else {
             updateState(
                 status = "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಅಗತ್ಯವಿದೆ",
@@ -52,8 +62,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         tvResult = findViewById(R.id.tvResult)
         btnListen = findViewById(R.id.btnListen)
 
-        textToSpeech = TextToSpeech(this, this)
-        setupSpeechRecognizer()
+        audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        initTextToSpeechSafely()
+        setupSpeechRecognizerSafely()
 
         updateState(
             status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
@@ -63,53 +74,104 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         btnListen.setOnClickListener {
             if (isListening) {
-                stopListening()
+                stopListeningSafely(resetStatus = true)
             } else {
                 checkPermissionAndListen()
             }
         }
     }
 
+    private fun initTextToSpeechSafely() {
+        try {
+            textToSpeech = TextToSpeech(this, this)
+        } catch (_: Exception) {
+            isTtsReady = false
+            textToSpeech = null
+        }
+    }
+
     override fun onInit(status: Int) {
+        if (isFinishing || isDestroyed) return
+
         if (status == TextToSpeech.SUCCESS) {
-            val kannadaResult = textToSpeech?.setLanguage(Locale("kn", "IN"))
-            if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
-                kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
-            ) {
-                textToSpeech?.language = Locale.getDefault()
+            try {
+                val kannadaResult = textToSpeech?.setLanguage(Locale("kn", "IN"))
+                if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
+                    kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    textToSpeech?.language = Locale.getDefault()
+                }
+                textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {}
+
+                    override fun onDone(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                releaseAudioFocusSafely()
+                            }
+                        }
+                    }
+
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                releaseAudioFocusSafely()
+                            }
+                        }
+                    }
+                })
+                isTtsReady = true
+            } catch (_: Exception) {
+                isTtsReady = false
             }
-            isTtsReady = true
+        } else {
+            isTtsReady = false
         }
     }
 
     private fun checkPermissionAndListen() {
-        val permissionStatus = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        )
-        if (permissionStatus == PackageManager.PERMISSION_GRANTED) {
-            startListening()
-        } else {
-            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        try {
+            val permissionStatus = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            )
+            if (permissionStatus == PackageManager.PERMISSION_GRANTED) {
+                startListeningSafely()
+            } else {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } catch (_: Exception) {
+            updateState(
+                status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                result = "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಪರಿಶೀಲಿಸುವಲ್ಲಿ ಸಮಸ್ಯೆ ಬಂದಿದೆ.",
+                speakText = null
+            )
         }
     }
 
-    private fun setupSpeechRecognizer() {
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            tvStatus.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ"
-            btnListen.isEnabled = false
-            return
-        }
+    private fun setupSpeechRecognizerSafely() {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                tvStatus.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ"
+                btnListen.isEnabled = false
+                return
+            }
 
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
+            if (speechRecognizer == null) {
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            }
+
+            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (isFinishing || isDestroyed) return
                     isListening = true
                     btnListen.text = "ನಿಲ್ಲಿಸಿ"
                     tvStatus.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ... ಮಾತನಾಡಿ"
                 }
 
                 override fun onBeginningOfSpeech() {
+                    if (isFinishing || isDestroyed) return
                     tvStatus.text = "ಮಾತು ಕೇಳುತ್ತಿದೆ..."
                 }
 
@@ -118,32 +180,42 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (isFinishing || isDestroyed) return
                     isListening = false
                     btnListen.text = "ಮಾತನಾಡಿ"
                     tvStatus.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
+                    releaseAudioFocusSafely()
                 }
 
                 override fun onError(error: Int) {
+                    if (isFinishing || isDestroyed) return
                     isListening = false
                     btnListen.text = "ಮಾತನಾಡಿ"
+                    releaseAudioFocusSafely()
+
                     val errorMsg = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH -> "ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ಯಾವುದೇ ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                         SpeechRecognizer.ERROR_NETWORK,
                         SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ನೆಟ್‌ವರ್ಕ್ ಸಮಸ್ಯೆ ಇದೆ, ಸ್ವಲ್ಪ ಸಮಯ ಬಿಟ್ಟು ಪ್ರಯತ್ನಿಸಿ."
                         SpeechRecognizer.ERROR_AUDIO -> "ಆಡಿಯೋ ರೆಕಾರ್ಡಿಂಗ್‌ನಲ್ಲಿ ತೊಂದರೆ ಇದೆ."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ಸ್ಪೀಚ್ ಸೇವೆ ಬ್ಯುಸಿ ಇದೆ, ದಯವಿಟ್ಟು ಸ್ವಲ್ಪ ತಡೆದು ಪ್ರಯತ್ನಿಸಿ."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
                         else -> "ಧ್ವನಿ ಗುರುತಿಸುವಲ್ಲಿ ಸಮಸ್ಯೆ ಬಂದಿದೆ (ಕೋಡ್: $error)."
                     }
                     updateState(
                         status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                         result = errorMsg,
-                        speakText = errorMsg
+                        speakText = null
                     )
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (isFinishing || isDestroyed) return
                     isListening = false
                     btnListen.text = "ಮಾತನಾಡಿ"
+                    releaseAudioFocusSafely()
+
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val userText = matches?.firstOrNull()?.trim().orEmpty()
 
@@ -151,7 +223,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         updateState(
                             status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                             result = "ಯಾವುದೇ ಪದಗಳು ಸಿಗಲಿಲ್ಲ.",
-                            speakText = "ದಯವಿಟ್ಟು ಮತ್ತೆ ಮಾತನಾಡಿ."
+                            speakText = null
                         )
                         return
                     }
@@ -168,6 +240,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (isFinishing || isDestroyed) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -178,28 +251,108 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
+        } catch (_: Exception) {
+            tvStatus.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ"
+            btnListen.isEnabled = false
         }
     }
 
-    private fun startListening() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+    private fun startListeningSafely() {
+        try {
+            stopSpeakingSafely()
+            requestAudioFocusSafely()
+
+            if (speechRecognizer == null) {
+                setupSpeechRecognizerSafely()
+            }
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("kn", "IN"))
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            }
+
+            tvResult.text = ""
+            isListening = true
+            btnListen.text = "ನಿಲ್ಲಿಸಿ"
+            tvStatus.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ..."
+            speechRecognizer?.startListening(intent)
+        } catch (_: Exception) {
+            isListening = false
+            btnListen.text = "ಮಾತನಾಡಿ"
+            releaseAudioFocusSafely()
+            updateState(
+                status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                result = "ಧ್ವನಿ ಕೇಳಿಸಿಕೊಳ್ಳಲು ಪ್ರಾರಂಭಿಸಲು ಆಗಲಿಲ್ಲ.",
+                speakText = null
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("kn", "IN"))
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
         }
-        tvResult.text = ""
-        speechRecognizer?.startListening(intent)
     }
 
-    private fun stopListening() {
-        speechRecognizer?.stopListening()
-        isListening = false
-        btnListen.text = "ಮಾತನಾಡಿ"
-        tvStatus.text = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ"
+    private fun stopListeningSafely(resetStatus: Boolean) {
+        try {
+            if (isListening) {
+                speechRecognizer?.stopListening()
+            } else {
+                speechRecognizer?.cancel()
+            }
+        } catch (_: Exception) {
+            // Ignore cleanup errors during stop
+        } finally {
+            isListening = false
+            releaseAudioFocusSafely()
+            if (!isFinishing && !isDestroyed) {
+                btnListen.text = "ಮಾತನಾಡಿ"
+                if (resetStatus) {
+                    tvStatus.text = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ"
+                }
+            }
+        }
+    }
+
+    private fun requestAudioFocusSafely() {
+        try {
+            val manager = audioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(true)
+                    .build()
+                audioFocusRequest = req
+                manager.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                manager.requestAudioFocus(
+                    null,
+                    AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+                )
+            }
+        } catch (_: Exception) {
+            // Ignore audio focus issues on unsupported devices
+        }
+    }
+
+    private fun releaseAudioFocusSafely() {
+        try {
+            val manager = audioManager ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { manager.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                manager.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {
+            // Ignore audio focus release errors
+        }
     }
 
     private fun generateThiruReply(rawInput: String): String {
@@ -253,25 +406,62 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun updateState(status: String, result: String, speakText: String?) {
+        if (isFinishing || isDestroyed) return
         tvStatus.text = status
         tvResult.text = result
         if (!speakText.isNullOrBlank()) {
-            speak(speakText)
+            speakSafely(speakText)
         }
     }
 
-    private fun speak(text: String) {
-        if (isTtsReady) {
+    private fun speakSafely(text: String) {
+        if (!isTtsReady || isFinishing || isDestroyed) return
+        try {
+            requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
+        } catch (_: Exception) {
+            releaseAudioFocusSafely()
         }
+    }
+
+    private fun stopSpeakingSafely() {
+        try {
+            if (isTtsReady) {
+                textToSpeech?.stop()
+            }
+        } catch (_: Exception) {
+            // Ignore TTS stop errors
+        } finally {
+            releaseAudioFocusSafely()
+        }
+    }
+
+    override fun onPause() {
+        stopListeningSafely(resetStatus = false)
+        stopSpeakingSafely()
+        super.onPause()
     }
 
     override fun onDestroy() {
-        speechRecognizer?.destroy()
-        speechRecognizer = null
-        textToSpeech?.stop()
-        textToSpeech?.shutdown()
-        textToSpeech = null
+        stopListeningSafely(resetStatus = false)
+        try {
+            speechRecognizer?.destroy()
+        } catch (_: Exception) {
+            // Ignore recognizer destroy errors
+        } finally {
+            speechRecognizer = null
+        }
+
+        try {
+            textToSpeech?.stop()
+            textToSpeech?.shutdown()
+        } catch (_: Exception) {
+            // Ignore TTS shutdown errors
+        } finally {
+            textToSpeech = null
+            isTtsReady = false
+        }
+
         super.onDestroy()
     }
 }
