@@ -19,20 +19,9 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import okhttp3.Call
-import okhttp3.Callback
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import okhttp3.Response
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -49,16 +38,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private lateinit var btnListen: Button
 
     private val conversationHistory = mutableListOf<String>()
-
-    private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
-            .build()
-    }
-
-    private val aiApiKey: String = BuildConfig.GEMINI_API_KEY
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -272,7 +251,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             btnListen.isEnabled = false
         }
     }
-        private fun startListeningSafely() {
+
+    private fun startListeningSafely() {
         try {
             stopSpeakingSafely()
             requestAudioFocusSafely()
@@ -377,13 +357,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return
         }
 
-        if (aiApiKey.isBlank()) {
-            val fallback = generateLocalFallbackReply(userText)
-            deliverReply(userText, fallback)
-            return
-        }
-
-        askAiApiSafely(userText)
+        val ownBrainReply = processOwnThiruBrain(userText)
+        deliverReply(userText, ownBrainReply)
     }
 
     private fun checkInstantLocalCommands(rawInput: String): String? {
@@ -401,103 +376,90 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun askAiApiSafely(userText: String) {
-        try {
-            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${aiApiKey.trim()}"
-            val systemPrompt = "ನೀನು ತಿರು (Thiru) ಎಂಬ ನೆಕ್ಸ್ಟ್ ಲೆವೆಲ್ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ಬಳಕೆದಾರರ ಭಾಷೆಗೆ (ಕನ್ನಡ ಅಥವಾ ಇಂಗ್ಲಿಷ್) ತಕ್ಕಂತೆ ಚಿಕ್ಕದಾಗಿ, ಸ್ಪಷ್ಟವಾಗಿ, ಸ್ನೇಹಪರವಾಗಿ ಉತ್ತರಿಸು."
-            val combinedPrompt = "$systemPrompt\n\nಬಳಕೆದಾರ: $userText"
+    private fun processOwnThiruBrain(rawInput: String): String {
+        val text = rawInput.lowercase(Locale.ROOT).trim()
 
-            val partObj = JSONObject().put("text", combinedPrompt)
-            val contentObj = JSONObject().put("parts", JSONArray().put(partObj))
-            val payload = JSONObject().put("contents", JSONArray().put(contentObj))
-
-            val body = payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType())
-            val request = Request.Builder()
-                .url(url)
-                .post(body)
-                .build()
-
-            httpClient.newCall(request).enqueue(object : Callback {
-                override fun onFailure(call: Call, e: IOException) {
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        val fallback = generateLocalFallbackReply(userText)
-                        deliverReply(userText, fallback)
-                    }
-                }
-
-                override fun onResponse(call: Call, response: Response) {
-                    val responseBodyStr = response.use { res ->
-                        if (!res.isSuccessful) null else res.body?.string()
-                    }
-                    val parsedText = extractGeminiTextSafely(responseBodyStr)
-
-                    runOnUiThread {
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        val finalReply = if (!parsedText.isNullOrBlank()) {
-                            parsedText.trim()
-                        } else {
-                            generateLocalFallbackReply(userText)
-                        }
-                        deliverReply(userText, finalReply)
-                    }
-                }
-            })
-        } catch (_: Exception) {
-            val fallback = generateLocalFallbackReply(userText)
-            deliverReply(userText, fallback)
+        if (text.startsWith("ನೆನಪಿಸು ") || text.startsWith("remind me ")) {
+            val note = rawInput
+                .removePrefix("ನೆನಪಿಸು ")
+                .removePrefix("remind me ")
+                .trim()
+            if (note.isNotEmpty()) {
+                saveOwnMemoryNote("REMINDER: $note")
+                return "ಸರಿ, ನೆನಪಿನಲ್ಲಿ ಇಟ್ಟುಕೊಂಡಿದ್ದೇನೆ: $note."
+            }
         }
-    }
 
-    private fun extractGeminiTextSafely(jsonStr: String?): String? {
-        if (jsonStr.isNullOrBlank()) return null
-        return try {
-            val root = JSONObject(jsonStr)
-            val candidates = root.optJSONArray("candidates") ?: return null
-            val firstCandidate = candidates.optJSONObject(0) ?: return null
-            val content = firstCandidate.optJSONObject("content") ?: return null
-            val parts = content.optJSONArray("parts") ?: return null
-            val firstPart = parts.optJSONObject(0) ?: return null
-            firstPart.optString("text", null)
-        } catch (_: Exception) {
-            null
+        if (text.startsWith("ನೆನಪಿಟ್ಟುಕೋ ") || text.startsWith("remember that ")) {
+            val fact = rawInput
+                .removePrefix("ನೆನಪಿಟ್ಟುಕೋ ")
+                .removePrefix("remember that ")
+                .trim()
+            if (fact.isNotEmpty()) {
+                saveOwnMemoryNote("FACT: $fact")
+                return "ಸರಿ, ನನ್ನ ಸ್ವಂತ ಮೆಮೊರಿಯಲ್ಲಿ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $fact."
+            }
         }
-    }
 
-    private fun generateLocalFallbackReply(rawInput: String): String {
-        val text = rawInput.lowercase(Locale.ROOT)
+        if (containsAny(text, listOf("ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "what did i tell you", "my reminders"))) {
+            val notes = loadOwnMemoryNotes()
+            return if (notes.isEmpty()) {
+                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಅಥವಾ ಟಿಪ್ಪಣಿ ಸೇವ್ ಆಗಿಲ್ಲ. 'ನೆನಪಿಸು ಮಾರ್ಕೆಟ್‌ನಲ್ಲಿ ಆಪಲ್ ತಗೋ' ಎಂದು ಹೇಳಿ ನೋಡಿ."
+            } else {
+                "ನಿಮ್ಮ ಮೆಮೊರಿಯಲ್ಲಿ ಇರುವವು: ${notes.joinToString(" | ")}."
+            }
+        }
+
+        val matchedNotes = loadOwnMemoryNotes().filter { saved ->
+            text.split(" ", ",", ".").any { word ->
+                word.length >= 3 && saved.lowercase(Locale.ROOT).contains(word)
+            }
+        }
+        if (matchedNotes.isNotEmpty()) {
+            return "ನಿಮ್ಮ ಟಿಪ್ಪಣಿಯ ಪ್ರಕಾರ: ${matchedNotes.last()}."
+        }
 
         return when {
             containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hi", "hello", "namaskara", "ತಿರು")) ->
-                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು, ಹೌ ಕ್ಯಾನ್ ಐ ಹೆಲ್ಪ್ ಯು? ನಮಸ್ಕಾರ! ನಾನು ತಿರು."
+                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು, ಹೌ ಕ್ಯಾನ್ ಐ ಹೆಲ್ಪ್ ಯು? ನಾನು ತಿರು."
 
             containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
-                "ನಾನು ತುಂಬಾ ಚೆನ್ನಾಗಿದ್ದೇನೆ, ಧನ್ಯವಾದ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಏನು ಕೆಲಸ ಮಾಡೋಣ?"
+                "ನಾನು ತುಂಬಾ ಚೆನ್ನಾಗಿದ್ದೇನೆ. ನೀವು ಹೇಗಿದ್ದೀರಾ?"
 
             containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
-                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ನೆಕ್ಸ್ಟ್ ಲೆವೆಲ್ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್."
-
-            containsAny(text, listOf("ಏನು ಮಾಡಬಲ್ಲೆ", "ಏನು ಮಾಡ್ತೀಯ", "ಸಹಾಯ", "help", "features")) ->
-                "ನಾನು ನಿಮ್ಮ ಮಾತು ಕೇಳಿಸಿಕೊಳ್ಳಬಲ್ಲೆ, ಸಮಯ ಮತ್ತು ದಿನಾಂಕ ಹೇಳಬಲ್ಲೆ, ಹಾಗೂ ಸಂಭಾಷಣೆಯಲ್ಲಿ ಸಹಾಯ ಮಾಡಬಲ್ಲೆ. ರಿಮೈಂಡರ್ ಮತ್ತು GPS ಫೀಚರ್‌ಗಳನ್ನು ಹಂತ ಹಂತವಾಗಿ ಸೇರಿಸುತ್ತಿದ್ದೇವೆ."
+                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ ಅಸಿಸ್ಟೆಂಟ್."
 
             containsAny(text, listOf("ಧನ್ಯವಾದ", "ಥ್ಯಾಂಕ್ಸ್", "thank you", "thanks")) ->
-                "ನಿಮಗೆ ಸ್ವಾಗತ! ಇನ್ನೇನಾದರೂ ಸಹಾಯ ಬೇಕೇ?"
+                "ನಿಮಗೆ ಸ್ವಾಗತ!"
 
             containsAny(text, listOf("ಬಾಯ್", "bye", "ಹೋಗ್ತೀನಿ")) ->
-                "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ. ಶುಭವಾಗಲಿ!"
+                "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ."
 
             else ->
-                "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. AI ಬ್ರೈನ್ ಲೈವ್ ಕನೆಕ್ಷನ್ ಜೋಡಿಸಿದಾಗ ಇಂತಹ ಎಲ್ಲಾ ಪ್ರಶ್ನೆಗಳಿಗೂ ನೇರವಾಗಿ ಸ್ಮಾರ್ಟ್ ಉತ್ತರ ಕೊಡುತ್ತೇನೆ."
+                "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಬೇಕಿದ್ದರೆ 'ನೆನಪಿಸು ...' ಎಂದು ಹೇಳಿ."
         }
     }
-
-    private fun deliverReply(userText: String, reply: String) {
+        private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
             status = "ತಿರು ಉತ್ತರ",
             result = "ನೀವು: $userText\n\nತಿರು: $reply",
             speakText = reply
         )
+    }
+
+    private fun saveOwnMemoryNote(entry: String) {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        val existing = loadOwnMemoryNotes().toMutableList()
+        existing.add(entry)
+        prefs.edit().putString("saved_notes", existing.joinToString("||")).apply()
+    }
+
+    private fun loadOwnMemoryNotes(): List<String> {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        val raw = prefs.getString("saved_notes", "").orEmpty()
+        if (raw.isBlank()) return emptyList()
+        return raw.split("||").filter { it.isNotBlank() }
     }
 
     private fun containsAny(source: String, keywords: List<String>): Boolean {
