@@ -24,6 +24,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Generate wrapper if missing & Build Debug APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ ! -f ./gradlew ]; then
             gradle wrapper --gradle-version 8.7 --distribution-type bin
