@@ -58,8 +58,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             .build()
     }
 
-    // ಮುಂದೆ ಇಲ್ಲಿ ನಿನ್ನ AI API Key ಸೇರಿಸಬಹುದು (ಖಾಲಿ ಇದ್ದರೆ ಸುರಕ್ಷಿತ ಸ್ಥಳೀಯ/ಫಾಲ್‌ಬ್ಯಾಕ್ ಉತ್ತರ ಬಳಸುತ್ತದೆ)
-    private val aiApiKey: String = ""
+    private val aiApiKey: String = BuildConfig.GEMINI_API_KEY
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -273,8 +272,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             btnListen.isEnabled = false
         }
     }
-
-    private fun startListeningSafely() {
+        private fun startListeningSafely() {
         try {
             stopSpeakingSafely()
             requestAudioFocusSafely()
@@ -309,7 +307,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         }
     }
-        private fun stopListeningSafely(resetStatus: Boolean) {
+
+    private fun stopListeningSafely(resetStatus: Boolean) {
         try {
             if (isListening) {
                 speechRecognizer?.stopListening()
@@ -372,14 +371,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun processUserQueryWithAiBrain(userText: String) {
-        // ವೇಗದ ಸ್ಥಳೀಯ ಕಮಾಂಡ್‌ಗಳಿಗೆ ತಕ್ಷಣ ಉತ್ತರ ಕೊಡುತ್ತೇವೆ
         val instantReply = checkInstantLocalCommands(userText)
         if (instantReply != null) {
             deliverReply(userText, instantReply)
             return
         }
 
-        // API Key ಇಲ್ಲದಿದ್ದರೆ ಸುರಕ್ಷಿತ ಫಾಲ್‌ಬ್ಯಾಕ್ ಉತ್ತರ ಕೊಡುತ್ತೇವೆ (ಯಾವುದೇ ಕ್ರ್ಯಾಶ್ ಇಲ್ಲ)
         if (aiApiKey.isBlank()) {
             val fallback = generateLocalFallbackReply(userText)
             deliverReply(userText, fallback)
