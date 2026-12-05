@@ -368,78 +368,216 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val currentTime = SimpleDateFormat("hh:mm a", Locale("kn", "IN")).format(Date())
                 "ಈಗಿನ ಸಮಯ $currentTime."
             }
-            containsAny(text, listOf("ದಿನಾಂಕ", "ತಾರೀಕು", "date", "ಇವತ್ತು ಯಾವ ದಿನ")) -> {
+            containsAny(text, listOf("ದಿನಾಂಕ", "ತಾರೀಕು", "date", "ಇವತ್ತು ಯಾವ ದಿನ", "ಯಾವ ವಾರ")) -> {
                 val currentDate = SimpleDateFormat("dd MMMM yyyy, EEEE", Locale("kn", "IN")).format(Date())
                 "ಇವತ್ತಿನ ದಿನಾಂಕ $currentDate."
             }
+            else -> trySolveMath(text)
+        }
+    }
+
+    private fun trySolveMath(text: String): String? {
+        val normalized = text
+            .replace("plus", "+")
+            .replace("ಕೂಡು", "+")
+            .replace("minus", "-")
+            .replace("ಕಳೆ", "-")
+            .replace("into", "*")
+            .replace("times", "*")
+            .replace("ಗುಣಿಸು", "*")
+            .replace("divided by", "/")
+            .replace("ಭಾಗಿಸು", "/")
+
+        val match = Regex("""(\d+(?:\.\d+)?)\s*([+\-*/])\s*(\d+(?:\.\d+)?)""").find(normalized)
+            ?: return null
+
+        val a = match.groupValues[1].toDoubleOrNull() ?: return null
+        val op = match.groupValues[2]
+        val b = match.groupValues[3].toDoubleOrNull() ?: return null
+
+        val ans = when (op) {
+            "+" -> a + b
+            "-" -> a - b
+            "*" -> a * b
+            "/" -> if (b == 0.0) return "ಸೊನ್ನೆಯಿಂದ ಭಾಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ." else a / b
+            else -> return null
+        }
+        val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.2f", ans)
+        return "ಉತ್ತರ $formatted."
+    }
+        private fun processOwnThiruBrain(rawInput: String): String {
+        val text = rawInput.lowercase(Locale.ROOT).trim()
+
+        // 1. ರಿಮೈಂಡರ್ ಡಿಲೀಟ್ / ಕ್ಲಿಯರ್ ಕಮಾಂಡ್
+        val wantsDelete = containsAny(text, listOf("delete", "remove", "clear", "ಅಳಿಸು", "ಡಿಲೀಟ್", "ತೆಗೆದುಹಾಕು", "ಕ್ಲಿಯರ್"))
+        val mentionsMemory = containsAny(text, listOf("reminder", "reminders", "note", "notes", "memory", "ರಿಮೈಂಡರ್", "ನೆನಪು", "ಟಿಪ್ಪಣಿ", "ಎಲ್ಲಾ", "all", "last"))
+        if (wantsDelete && mentionsMemory) {
+            return if (containsAny(text, listOf("all", "ಎಲ್ಲಾ", "ಪೂರ್ತಿ"))) {
+                clearAllMemoryNotes()
+                "ಸರಿ, ಹಳೆಯ ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಮತ್ತು ಟಿಪ್ಪಣಿಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಿದ್ದೇನೆ."
+            } else {
+                val removed = deleteLastMemoryNote()
+                if (removed == null) {
+                    "ಡಿಲೀಟ್ ಮಾಡಲು ಯಾವುದೇ ರಿಮೈಂಡರ್ ಇಲ್ಲ."
+                } else {
+                    "ಸರಿ, ಈ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್ ಮಾಡಿದ್ದೇನೆ: $removed."
+                }
+            }
+        }
+
+        // 2. ಹೊಸ ಜ್ಞಾನ ಕಲಿಸುವುದು ("ಕಲಿಸು <ಪ್ರಶ್ನೆ> ಅಂದ್ರೆ <ಉತ್ತರ>" / "teach <q> means <a>")
+        val taughtReply = tryTeachNewKnowledge(rawInput)
+        if (taughtReply != null) return taughtReply
+
+        // 3. ಸೇವ್ ಆಗಿರುವ ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಕೇಳಿದಾಗ
+        val wantsRecallAll = containsAny(
+            text,
+            listOf(
+                "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
+                "what did i tell", "my reminders", "show reminders", "list reminders",
+                "can you remind me now", "remind me now"
+            )
+        )
+        if (wantsRecallAll) {
+            val notes = loadOwnMemoryNotes()
+            return if (notes.isEmpty()) {
+                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ. ಉದಾಹರಣೆಗೆ 'ಸಂಜೆ 6 ಗಂಟೆಗೆ ಫಂಕ್ಷನ್ ಇದೆ ನೆನಪಿಸು' ಎಂದು ಹೇಳಿ."
+            } else {
+                val numbered = notes.mapIndexed { idx, item -> "${idx + 1}. $item" }.joinToString(" | ")
+                "ನಿಮ್ಮ ಮೆಮೊರಿಯಲ್ಲಿರುವ ರಿಮೈಂಡರ್‌ಗಳು: $numbered."
+            }
+        }
+
+        // 4. ಸಹಜ ಮಾತಿನಲ್ಲೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡುವುದು (ವಾಕ್ಯದ ಮೊದಲಲ್ಲಿ, ಮಧ್ಯದಲ್ಲಿ ಅಥವಾ ಕೊನೆಯಲ್ಲಿ ಬಂದರೂ ಸರಿ)
+        val wantsSaveReminder = containsAny(
+            text,
+            listOf(
+                "remind me", "you should remind", "should remind", "remind",
+                "ನೆನಪಿಸು", "ನೆನಪು ಮಾಡು", "ರಿಮೈಂಡ್ ಮಾಡು", "ರಿಮೈಂಡರ್ ಇಡು", "ನೆನಪಿಟ್ಟುಕೋ", "remember that"
+            )
+        )
+        if (wantsSaveReminder) {
+            val cleanedNote = cleanReminderPhrase(rawInput)
+            if (cleanedNote.isNotEmpty()) {
+                saveOwnMemoryNote(cleanedNote)
+                return "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+            }
+        }
+
+        // 5. ಬಳಕೆದಾರ ಕಲಿಸಿದ ಸ್ವಂತ ಪ್ರಶ್ನೆ-ಉತ್ತರಗಳಲ್ಲಿ ಹುಡುಕುವುದು
+        val customLearnedAnswer = findLearnedAnswer(text)
+        if (customLearnedAnswer != null) return customLearnedAnswer
+
+        // 6. ಸೇವ್ ಮಾಡಿದ ರಿಮೈಂಡರ್‌ಗಳಲ್ಲಿ ನಿಜವಾದ ವಿಷಯದ ಪದ ಹುಡುಕುವುದು (repeat ಬಗ್ ಇಲ್ಲದೆ)
+        val matchedNote = findRelevantSavedNote(text)
+        if (matchedNote != null) {
+            return "ನಿಮ್ಮ ರಿಮೈಂಡರ್ ಪ್ರಕಾರ: $matchedNote."
+        }
+
+        // 7. ಬಿಲ್ಟ್-ಇನ್ ನೆಕ್ಸ್ಟ್ ಲೆವೆಲ್ ಜ್ಞಾನ ಮತ್ತು ಸಂಭಾಷಣೆ
+        val builtInKnowledge = checkBuiltInKnowledge(text)
+        if (builtInKnowledge != null) return builtInKnowledge
+
+        return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
+    }
+
+    private fun cleanReminderPhrase(rawInput: String): String {
+        var cleaned = rawInput
+        val fillers = listOf(
+            "hey bro", "listen clearly", "hey thiru", "ok thiru", "okay",
+            "you should remind me", "should remind me", "remind me", "reminder", "remind",
+            "ಹೇ ತಿರು", "ತಿರು", "ನೆನಪು ಮಾಡು", "ನೆನಪಿಸು", "ರಿಮೈಂಡ್ ಮಾಡು", "ರಿಮೈಂಡರ್ ಇಡು", "ನೆನಪಿಟ್ಟುಕೋ", "remember that"
+        )
+        for (phrase in fillers) {
+            cleaned = cleaned.replace(Regex(Regex.escape(phrase), RegexOption.IGNORE_CASE), " ")
+        }
+        return cleaned.replace(Regex("""\s+"""), " ").trim().trim(',', '.', '-')
+    }
+
+    private fun findRelevantSavedNote(userQueryLower: String): String? {
+        val stopWords = setOf(
+            "remind", "reminder", "reminders", "you", "should", "going", "am", "the",
+            "for", "and", "can", "now", "tell", "something", "hey", "okay", "bro",
+            "home", "time", "clock", "o'clock", "pm", "am", "one", "my", "to", "at", "in",
+            "ನಾನು", "ನೀನು", "ಅದು", "ಇದು", "ಏನು", "ಹೇಳು", "ಮಾಡು", "ಇದೆ"
+        )
+        val keywords = userQueryLower
+            .split(" ", ",", ".", "?", "!")
+            .map { it.trim() }
+            .filter { it.length >= 3 && it !in stopWords }
+
+        if (keywords.isEmpty()) return null
+
+        val notes = loadOwnMemoryNotes()
+        return notes.lastOrNull { saved ->
+            val savedLower = saved.lowercase(Locale.ROOT)
+            keywords.any { kw -> savedLower.contains(kw) }
+        }
+    }
+
+    private fun tryTeachNewKnowledge(rawInput: String): String? {
+        val lower = rawInput.lowercase(Locale.ROOT).trim()
+        val separators = listOf(" ಅಂದ್ರೆ ", " ಎಂದರೆ ", " means ", " is equal to ", " = ")
+
+        if (lower.startsWith("ಕಲಿಸು ") || lower.startsWith("teach ")) {
+            val body = rawInput
+                .replace(Regex("^(ಕಲಿಸು|teach)\\s+", RegexOption.IGNORE_CASE), "")
+                .trim()
+            for (sep in separators) {
+                val idx = body.lowercase(Locale.ROOT).indexOf(sep.trim())
+                if (idx > 0) {
+                    val q = body.substring(0, idx).trim()
+                    val a = body.substring(idx + sep.trim().length).trim()
+                    if (q.isNotEmpty() && a.isNotEmpty()) {
+                        saveLearnedQa(q, a)
+                        return "ಸರಿ, ಕಲಿತುಕೊಂಡಿದ್ದೇನೆ! '$q' ಎಂದು ಕೇಳಿದರೆ '$a' ಎಂದು ಹೇಳುತ್ತೇನೆ."
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun checkBuiltInKnowledge(text: String): String? {
+        return when {
+            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hello", "namaskara", "hey thiru")) ->
+                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು! ನಮಸ್ಕಾರ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
+
+            containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
+                "ನಾನು ಸೂಪರ್ ಆಗಿದ್ದೇನೆ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಯಾವ ಕೆಲಸ ಮಾಡೋಣ?"
+
+            containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
+                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ನಾನು ರಿಮೈಂಡರ್, ಲೆಕ್ಕಾಚಾರ, ಸಮಯ ಮತ್ತು ನೀವು ಕಲಿಸುವ ವಿಷಯಗಳನ್ನು ನೆನಪಿಟ್ಟುಕೊಳ್ಳುತ್ತೇನೆ."
+
+            containsAny(text, listOf("ಏನು ಮಾಡಬಲ್ಲೆ", "ಏನು ಮಾಡ್ತೀಯ", "ಸಹಾಯ", "help", "features")) ->
+                "ನಾನು ರಿಮೈಂಡರ್ ಸೇವ್ ಮತ್ತು ಡಿಲೀಟ್ ಮಾಡಬಲ್ಲೆ, ಸಮಯ-ದಿನಾಂಕ ಮತ್ತು ಲೆಕ್ಕ ಹೇಳಬಲ್ಲೆ, ತುರ್ತು ನಂಬರ್‌ಗಳನ್ನು ತಿಳಿಸಬಲ್ಲೆ, ಹಾಗೂ 'ಕಲಿಸು ... ಅಂದ್ರೆ ...' ಎಂದರೆ ಹೊಸ ವಿಷಯ ಕಲಿತುಕೊಳ್ಳುತ್ತೇನೆ."
+
+            containsAny(text, listOf("ತುರ್ತು", "ಪೊಲೀಸ್", "ಆಂಬ್ಯುಲೆನ್ಸ್", "emergency", "police", "ambulance")) ->
+                "ಭಾರತದಲ್ಲಿ ತುರ್ತು ಸಹಾಯಕ್ಕೆ 112 (ಪೊಲೀಸ್/ಎಮರ್ಜೆನ್ಸಿ), 108 (ಆಂಬ್ಯುಲೆನ್ಸ್), 101 (ಅಗ್ನಿಶಾಮಕ) ಮತ್ತು 181 (ಮಹಿಳಾ ಸಹಾಯವಾಣಿ) ಕರೆ ಮಾಡಿ."
+
+            containsAny(text, listOf("ಕರ್ನಾಟಕ ರಾಜಧಾನಿ", "capital of karnataka")) ->
+                "ಕರ್ನಾಟಕದ ರಾಜಧಾನಿ ಬೆಂಗಳೂರು."
+
+            containsAny(text, listOf("ಭಾರತದ ರಾಜಧಾನಿ", "capital of india")) ->
+                "ಭಾರತದ ರಾಜಧಾನಿ ನವದೆಹಲಿ."
+
+            containsAny(text, listOf("ಕಲಬುರಗಿ", "kalaburagi", "gulbarga")) ->
+                "ಕಲಬುರಗಿ ಕಲ್ಯಾಣ ಕರ್ನಾಟಕದ ಪ್ರಮುಖ ನಗರ; ತೊಗರಿ ಬೆಳೆ, ಶರಣಬಸವೇಶ್ವರ ದೇವಸ್ಥಾನ ಮತ್ತು ಐತಿಹಾಸಿಕ ಕೋಟೆಗೆ ಪ್ರಸಿದ್ಧವಾಗಿದೆ."
+
+            containsAny(text, listOf("ಮೋಟಿವೇಷನ್", "motivate", "ಬೇಜಾರು", "ಕಷ್ಟ")) ->
+                "ಯಾವುದೇ ದೊಡ್ಡ ಕೆಲಸ ಒಂದೇ ದಿನದಲ್ಲಿ ಆಗುವುದಿಲ್ಲ ದೋಸ್ತಾ—ಪ್ರತಿದಿನ ಒಂದು ಸಣ್ಣ ಹೆಜ್ಜೆ ಮುಂದಿಟ್ಟರೆ ಖಂಡಿತ ಗೆಲುವು ಸಿಗುತ್ತದೆ!"
+
+            containsAny(text, listOf("ಧನ್ಯವಾದ", "ಥ್ಯಾಂಕ್ಸ್", "thank you", "thanks")) ->
+                "ನಿಮಗೆ ಸ್ವಾಗತ! ಇನ್ನೇನಾದರೂ ಸಹಾಯ ಬೇಕೇ?"
+
+            containsAny(text, listOf("ಬಾಯ್", "bye", "ಹೋಗ್ತೀನಿ")) ->
+                "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ. ಶುಭವಾಗಲಿ!"
+
             else -> null
         }
     }
 
-    private fun processOwnThiruBrain(rawInput: String): String {
-        val text = rawInput.lowercase(Locale.ROOT).trim()
-
-        if (text.startsWith("ನೆನಪಿಸು ") || text.startsWith("remind me ")) {
-            val note = rawInput
-                .removePrefix("ನೆನಪಿಸು ")
-                .removePrefix("remind me ")
-                .trim()
-            if (note.isNotEmpty()) {
-                saveOwnMemoryNote("REMINDER: $note")
-                return "ಸರಿ, ನೆನಪಿನಲ್ಲಿ ಇಟ್ಟುಕೊಂಡಿದ್ದೇನೆ: $note."
-            }
-        }
-
-        if (text.startsWith("ನೆನಪಿಟ್ಟುಕೋ ") || text.startsWith("remember that ")) {
-            val fact = rawInput
-                .removePrefix("ನೆನಪಿಟ್ಟುಕೋ ")
-                .removePrefix("remember that ")
-                .trim()
-            if (fact.isNotEmpty()) {
-                saveOwnMemoryNote("FACT: $fact")
-                return "ಸರಿ, ನನ್ನ ಸ್ವಂತ ಮೆಮೊರಿಯಲ್ಲಿ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $fact."
-            }
-        }
-
-        if (containsAny(text, listOf("ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "what did i tell you", "my reminders"))) {
-            val notes = loadOwnMemoryNotes()
-            return if (notes.isEmpty()) {
-                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಅಥವಾ ಟಿಪ್ಪಣಿ ಸೇವ್ ಆಗಿಲ್ಲ. 'ನೆನಪಿಸು ಮಾರ್ಕೆಟ್‌ನಲ್ಲಿ ಆಪಲ್ ತಗೋ' ಎಂದು ಹೇಳಿ ನೋಡಿ."
-            } else {
-                "ನಿಮ್ಮ ಮೆಮೊರಿಯಲ್ಲಿ ಇರುವವು: ${notes.joinToString(" | ")}."
-            }
-        }
-
-        val matchedNotes = loadOwnMemoryNotes().filter { saved ->
-            text.split(" ", ",", ".").any { word ->
-                word.length >= 3 && saved.lowercase(Locale.ROOT).contains(word)
-            }
-        }
-        if (matchedNotes.isNotEmpty()) {
-            return "ನಿಮ್ಮ ಟಿಪ್ಪಣಿಯ ಪ್ರಕಾರ: ${matchedNotes.last()}."
-        }
-
-        return when {
-            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hi", "hello", "namaskara", "ತಿರು")) ->
-                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು, ಹೌ ಕ್ಯಾನ್ ಐ ಹೆಲ್ಪ್ ಯು? ನಾನು ತಿರು."
-
-            containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
-                "ನಾನು ತುಂಬಾ ಚೆನ್ನಾಗಿದ್ದೇನೆ. ನೀವು ಹೇಗಿದ್ದೀರಾ?"
-
-            containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
-                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ ಅಸಿಸ್ಟೆಂಟ್."
-
-            containsAny(text, listOf("ಧನ್ಯವಾದ", "ಥ್ಯಾಂಕ್ಸ್", "thank you", "thanks")) ->
-                "ನಿಮಗೆ ಸ್ವಾಗತ!"
-
-            containsAny(text, listOf("ಬಾಯ್", "bye", "ಹೋಗ್ತೀನಿ")) ->
-                "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ."
-
-            else ->
-                "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಬೇಕಿದ್ದರೆ 'ನೆನಪಿಸು ...' ಎಂದು ಹೇಳಿ."
-        }
-    }
-        private fun deliverReply(userText: String, reply: String) {
+    private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
             status = "ತಿರು ಉತ್ತರ",
@@ -451,8 +589,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun saveOwnMemoryNote(entry: String) {
         val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
         val existing = loadOwnMemoryNotes().toMutableList()
-        existing.add(entry)
-        prefs.edit().putString("saved_notes", existing.joinToString("||")).apply()
+        if (!existing.contains(entry)) {
+            existing.add(entry)
+            prefs.edit().putString("saved_notes", existing.joinToString("||")).apply()
+        }
     }
 
     private fun loadOwnMemoryNotes(): List<String> {
@@ -460,6 +600,41 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val raw = prefs.getString("saved_notes", "").orEmpty()
         if (raw.isBlank()) return emptyList()
         return raw.split("||").filter { it.isNotBlank() }
+    }
+
+    private fun deleteLastMemoryNote(): String? {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        val existing = loadOwnMemoryNotes().toMutableList()
+        if (existing.isEmpty()) return null
+        val removed = existing.removeAt(existing.size - 1)
+        prefs.edit().putString("saved_notes", existing.joinToString("||")).apply()
+        return removed
+    }
+
+    private fun clearAllMemoryNotes() {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove("saved_notes").apply()
+    }
+
+    private fun saveLearnedQa(question: String, answer: String) {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        val raw = prefs.getString("learned_qa", "").orEmpty()
+        val list = if (raw.isBlank()) mutableListOf() else raw.split("||").toMutableList()
+        list.add("${question.lowercase(Locale.ROOT)}::$answer")
+        prefs.edit().putString("learned_qa", list.joinToString("||")).apply()
+    }
+
+    private fun findLearnedAnswer(userQueryLower: String): String? {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        val raw = prefs.getString("learned_qa", "").orEmpty()
+        if (raw.isBlank()) return null
+        for (pair in raw.split("||")) {
+            val parts = pair.split("::", limit = 2)
+            if (parts.size == 2 && userQueryLower.contains(parts[0])) {
+                return parts[1]
+            }
+        }
+        return null
     }
 
     private fun containsAny(source: String, keywords: List<String>): Boolean {
