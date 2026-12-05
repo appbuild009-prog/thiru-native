@@ -134,6 +134,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (status == TextToSpeech.SUCCESS) {
             try {
+                applyBluetoothFriendlyAudioAttributes(textToSpeech)
                 val kannadaResult = textToSpeech?.setLanguage(Locale("kn", "IN"))
                 if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
                     kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
@@ -362,7 +363,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val manager = audioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
                 val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
@@ -689,8 +690,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> null
         }
     }
-
-    private fun deliverReply(userText: String, reply: String) {
+        private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
             status = "ತಿರು ಉತ್ತರ",
@@ -775,6 +775,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun speakSafely(text: String) {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
+            applyBluetoothFriendlyAudioAttributes(textToSpeech)
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
         } catch (_: Exception) {
@@ -796,7 +797,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         stopListeningSafely(resetStatus = false)
-        stopSpeakingSafely()
         super.onPause()
     }
 
@@ -828,6 +828,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val message = intent.getStringExtra(EXTRA_ALERT_MESSAGE).orEmpty().ifBlank {
                 "ನಿಮ್ಮ ನಿಗದಿತ ರಿಮೈಂಡರ್ ಸಮಯವಾಗಿದೆ."
             }
+            val pendingResult = goAsync()
             try {
                 createReminderNotificationChannel(context)
                 val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -858,8 +859,88 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ((message.hashCode() and 0x7FFFFFFF) % 90000) + 5000,
                     notification
                 )
+
+                speakAlarmOverBluetoothIfPossible(context, "Reminder: $message") {
+                    try {
+                        pendingResult.finish()
+                    } catch (_: Exception) {
+                    }
+                }
             } catch (_: Exception) {
-                // Ignore background alarm exceptions
+                try {
+                    pendingResult.finish()
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        private fun speakAlarmOverBluetoothIfPossible(
+            context: Context,
+            spokenText: String,
+            onComplete: () -> Unit
+        ) {
+            var finished = false
+            fun finishOnce() {
+                if (finished) return
+                finished = true
+                onComplete()
+            }
+
+            try {
+                var ttsRef: TextToSpeech? = null
+                ttsRef = TextToSpeech(context.applicationContext) { initStatus ->
+                    if (initStatus == TextToSpeech.SUCCESS && ttsRef != null) {
+                        try {
+                            applyBluetoothFriendlyAudioAttributes(ttsRef)
+                            val kannadaResult = ttsRef.setLanguage(Locale("kn", "IN"))
+                            if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
+                                kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
+                            ) {
+                                ttsRef.language = Locale.US
+                            }
+                            ttsRef.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                override fun onStart(utteranceId: String?) {}
+
+                                override fun onDone(utteranceId: String?) {
+                                    try {
+                                        ttsRef?.shutdown()
+                                    } catch (_: Exception) {
+                                    }
+                                    finishOnce()
+                                }
+
+                                @Deprecated("Deprecated in Java")
+                                override fun onError(utteranceId: String?) {
+                                    try {
+                                        ttsRef?.shutdown()
+                                    } catch (_: Exception) {
+                                    }
+                                    finishOnce()
+                                }
+                            })
+                            ttsRef.speak(
+                                spokenText,
+                                TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                "thiru_alarm_bluetooth"
+                            )
+                        } catch (_: Exception) {
+                            try {
+                                ttsRef?.shutdown()
+                            } catch (_: Exception) {
+                            }
+                            finishOnce()
+                        }
+                    } else {
+                        try {
+                            ttsRef?.shutdown()
+                        } catch (_: Exception) {
+                        }
+                        finishOnce()
+                    }
+                }
+            } catch (_: Exception) {
+                finishOnce()
             }
         }
     }
@@ -867,6 +948,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val REMINDER_CHANNEL_ID = "thiru_reminder_channel"
         const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
+
+        fun applyBluetoothFriendlyAudioAttributes(tts: TextToSpeech?) {
+            try {
+                if (tts == null) return
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                tts.setAudioAttributes(attrs)
+            } catch (_: Exception) {
+                // Ignore audio attribute errors on older devices
+            }
+        }
 
         fun createReminderNotificationChannel(context: Context) {
             try {
