@@ -1,6 +1,11 @@
 package com.thiru.assistant
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -18,8 +23,10 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -55,6 +62,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission result handled gracefully */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
@@ -64,14 +75,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnListen = findViewById(R.id.btnListen)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        createReminderNotificationChannel(this)
+        requestNotificationPermissionIfNeeded()
         initTextToSpeechSafely()
         setupSpeechRecognizerSafely()
 
-        updateState(
-            status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
-            result = "This is Thiru. How can I help you?",
-            speakText = null
-        )
+        val triggeredAlert = intent?.getStringExtra(EXTRA_ALERT_MESSAGE)
+        if (!triggeredAlert.isNullOrBlank()) {
+            updateState(
+                status = "ತಿರು ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
+                result = "ರಿಮೈಂಡರ್: $triggeredAlert",
+                speakText = "This is Thiru. You asked me to remind you: $triggeredAlert"
+            )
+        } else {
+            updateState(
+                status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
+                result = "This is Thiru. How can I help you?",
+                speakText = null
+            )
+        }
 
         btnListen.setOnClickListener {
             if (isListening) {
@@ -79,6 +101,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 checkPermissionAndListen()
             }
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        } catch (_: Exception) {
+            // Ignore permission prompt failures
         }
     }
 
@@ -124,7 +162,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 })
                 isTtsReady = true
 
-                if (!hasSpokenWelcome) {
+                val triggeredAlert = intent?.getStringExtra(EXTRA_ALERT_MESSAGE)
+                if (!triggeredAlert.isNullOrBlank() && !hasSpokenWelcome) {
+                    hasSpokenWelcome = true
+                    speakSafely("This is Thiru. Reminder: $triggeredAlert")
+                } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     speakSafely("This is Thiru. How can I help you?")
                 }
@@ -436,8 +478,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (taughtReply != null) return taughtReply
 
         // 3. Recall ಪ್ರಶ್ನೆ ಮೊದಲು ಚೆಕ್ ಮಾಡುವುದು (ಹೊಸ ರಿಮೈಂಡರ್ ಆಗಿ ಸೇವ್ ಆಗದಂತೆ ತಡೆಯಲು)
-        val isRecallQuery = isRecallQuestion(text)
-        if (isRecallQuery) {
+        if (isRecallQuestion(text)) {
             val notes = loadOwnMemoryNotes()
             return if (notes.isEmpty()) {
                 "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ. ಉದಾಹರಣೆಗೆ 'ಸಂಜೆ 7 ಗಂಟೆಗೆ ಫ್ರೆಂಡ್ ಬರ್ತ್‌ಡೇ ಇದೆ ನೆನಪಿಸು' ಎಂದು ಹೇಳಿ."
@@ -447,7 +488,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        // 4. ಸಹಜ ಮಾತಿನಲ್ಲೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡುವುದು (recall ಪ್ರಶ್ನೆ ಅಲ್ಲದಿದ್ದರೆ ಮಾತ್ರ)
+        // 4. ಸಹಜ ಮಾತಿನಲ್ಲೇ ರಿಮೈಂಡರ್ + ನಿಖರ ಸಮಯ ಅಲರ್ಟ್ ಸೇವ್ ಮಾಡುವುದು
         val wantsSaveReminder = containsAny(
             text,
             listOf(
@@ -459,7 +500,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val cleanedNote = cleanReminderPhrase(rawInput)
             if (cleanedNote.isNotEmpty()) {
                 saveOwnMemoryNote(cleanedNote)
-                return "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+                val scheduledTimeLabel = tryScheduleReminderAlarm(text, cleanedNote)
+                return if (scheduledTimeLabel != null) {
+                    "ಸರಿ, $scheduledTimeLabel ಗೆ ರಿಮೈಂಡರ್ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+                } else {
+                    "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+                }
             }
         }
 
@@ -485,13 +531,67 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
             "what did i tell", "what i told", "my reminders", "show reminders",
             "list reminders", "can you remind me now", "remind me now",
-            "what did you remember", "ಏನು ಹೇಳಿದೆ"
+            "what did you remember", "ಏನು ಹೇಳಿದೆ", "can i told", "did i tell"
         )
         if (containsAny(text, recallPhrases)) return true
 
-        val asksWhat = containsAny(text, listOf("what ", "what?", "ಏನು"))
+        val startsLikeQuestion = text.startsWith("can ") || text.startsWith("did ") ||
+            text.startsWith("what ") || text.startsWith("when ") || text.startsWith("where ")
         val asksRecall = containsAny(text, listOf("told", "remember", "remind", "ನೆನಪು", "ಹೇಳಿ"))
-        return asksWhat && asksRecall
+        return startsLikeQuestion && asksRecall
+    }
+
+    private fun tryScheduleReminderAlarm(lowerText: String, reminderMessage: String): String? {
+        val timeMatch = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)?\b""")
+            .find(lowerText) ?: return null
+
+        var hour = timeMatch.groupValues[1].toIntOrNull() ?: return null
+        val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
+        val periodRaw = timeMatch.groupValues[3].replace(".", "")
+
+        if (hour !in 1..23 || minute !in 0..59) return null
+
+        val isEveningOrNight = containsAny(lowerText, listOf("evening", "night", "tonight", "ಸಂಜೆ", "ರಾತ್ರಿ"))
+        val isMorning = containsAny(lowerText, listOf("morning", "ಬೆಳಿಗ್ಗೆ"))
+
+        when {
+            periodRaw == "pm" && hour in 1..11 -> hour += 12
+            periodRaw == "am" && hour == 12 -> hour = 0
+            periodRaw.isEmpty() && isEveningOrNight && hour in 1..11 -> hour += 12
+            periodRaw.isEmpty() && isMorning && hour == 12 -> hour = 0
+        }
+
+        val cal = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+
+            val isTomorrow = containsAny(lowerText, listOf("tomorrow", "ನಾಳೆ"))
+            if (isTomorrow || before(Calendar.getInstance())) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            }
+        }
+
+        return try {
+            val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
+            val requestCode = ((reminderMessage.hashCode() and 0x7FFFFFFF) % 90000) + 1000
+            val intent = Intent(this, ReminderAlarmReceiver::class.java).apply {
+                putExtra(EXTRA_ALERT_MESSAGE, reminderMessage)
+            }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val pendingIntent = PendingIntent.getBroadcast(this, requestCode, intent, flags)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pendingIntent)
+            } else {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pendingIntent)
+            }
+
+            SimpleDateFormat("dd MMM, hh:mm a", Locale("kn", "IN")).format(cal.time)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun cleanReminderPhrase(rawInput: String): String {
@@ -560,10 +660,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 "ನಾನು ಸೂಪರ್ ಆಗಿದ್ದೇನೆ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಯಾವ ಕೆಲಸ ಮಾಡೋಣ?"
 
             containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
-                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ನಾನು ರಿಮೈಂಡರ್, ಲೆಕ್ಕಾಚಾರ, ಸಮಯ ಮತ್ತು ನೀವು ಕಲಿಸುವ ವಿಷಯಗಳನ್ನು ನೆನಪಿಟ್ಟುಕೊಳ್ಳುತ್ತೇನೆ."
+                "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ನಾನು ರಿಮೈಂಡರ್, ನಿಖರ ಸಮಯ ಅಲರ್ಟ್, ಲೆಕ್ಕಾಚಾರ, ಸಮಯ ಮತ್ತು ನೀವು ಕಲಿಸುವ ವಿಷಯಗಳನ್ನು ನೆನಪಿಟ್ಟುಕೊಳ್ಳುತ್ತೇನೆ."
 
             containsAny(text, listOf("ಏನು ಮಾಡಬಲ್ಲೆ", "ಏನು ಮಾಡ್ತೀಯ", "ಸಹಾಯ", "help", "features")) ->
-                "ನಾನು ರಿಮೈಂಡರ್ ಸೇವ್ ಮತ್ತು ಡಿಲೀಟ್ ಮಾಡಬಲ್ಲೆ, ಸಮಯ-ದಿನಾಂಕ ಮತ್ತು ಲೆಕ್ಕ ಹೇಳಬಲ್ಲೆ, ತುರ್ತು ನಂಬರ್‌ಗಳನ್ನು ತಿಳಿಸಬಲ್ಲೆ, ಹಾಗೂ 'ಕಲಿಸು ... ಅಂದ್ರೆ ...' ಎಂದರೆ ಹೊಸ ವಿಷಯ ಕಲಿತುಕೊಳ್ಳುತ್ತೇನೆ."
+                "ನಾನು ರಿಮೈಂಡರ್ ಸೇವ್ ಮತ್ತು ಡಿಲೀಟ್ ಮಾಡಬಲ್ಲೆ, ನಿಗದಿತ ಸಮಯಕ್ಕೆ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಬಲ್ಲೆ, ಸಮಯ-ದಿನಾಂಕ ಮತ್ತು ಲೆಕ್ಕ ಹೇಳಬಲ್ಲೆ, ಹಾಗೂ 'ಕಲಿಸು ... ಅಂದ್ರೆ ...' ಎಂದರೆ ಹೊಸ ವಿಷಯ ಕಲಿತುಕೊಳ್ಳುತ್ತೇನೆ."
 
             containsAny(text, listOf("ತುರ್ತು", "ಪೊಲೀಸ್", "ಆಂಬ್ಯುಲೆನ್ಸ್", "emergency", "police", "ambulance")) ->
                 "ಭಾರತದಲ್ಲಿ ತುರ್ತು ಸಹಾಯಕ್ಕೆ 112 (ಪೊಲೀಸ್/ಎಮರ್ಜೆನ್ಸಿ), 108 (ಆಂಬ್ಯುಲೆನ್ಸ್), 101 (ಅಗ್ನಿಶಾಮಕ) ಮತ್ತು 181 (ಮಹಿಳಾ ಸಹಾಯವಾಣಿ) ಕರೆ ಮಾಡಿ."
@@ -721,5 +821,71 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         super.onDestroy()
+    }
+
+    class ReminderAlarmReceiver : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val message = intent.getStringExtra(EXTRA_ALERT_MESSAGE).orEmpty().ifBlank {
+                "ನಿಮ್ಮ ನಿಗದಿತ ರಿಮೈಂಡರ್ ಸಮಯವಾಗಿದೆ."
+            }
+            try {
+                createReminderNotificationChannel(context)
+                val openAppIntent = Intent(context, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    putExtra(EXTRA_ALERT_MESSAGE, message)
+                }
+                val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                val contentPendingIntent = PendingIntent.getActivity(
+                    context,
+                    (message.hashCode() and 0x7FFFFFFF),
+                    openAppIntent,
+                    piFlags
+                )
+
+                val notificationManager =
+                    context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
+                    .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+                    .setContentTitle("ತಿರು ರಿಮೈಂಡರ್")
+                    .setContentText(message)
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    .setAutoCancel(true)
+                    .setContentIntent(contentPendingIntent)
+                    .build()
+
+                notificationManager?.notify(
+                    ((message.hashCode() and 0x7FFFFFFF) % 90000) + 5000,
+                    notification
+                )
+            } catch (_: Exception) {
+                // Ignore background alarm exceptions
+            }
+        }
+    }
+
+    companion object {
+        const val REMINDER_CHANNEL_ID = "thiru_reminder_channel"
+        const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
+
+        fun createReminderNotificationChannel(context: Context) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    val manager =
+                        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                            ?: return
+                    val channel = NotificationChannel(
+                        REMINDER_CHANNEL_ID,
+                        "Thiru Reminders",
+                        NotificationManager.IMPORTANCE_HIGH
+                    ).apply {
+                        description = "Scheduled reminder alerts from Thiru"
+                    }
+                    manager.createNotificationChannel(channel)
+                }
+            } catch (_: Exception) {
+                // Ignore channel creation failures
+            }
+        }
     }
 }
