@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var isTtsReady = false
     private var isListening = false
+    private var hasSpokenWelcome = false
 
     private lateinit var tvStatus: TextView
     private lateinit var tvResult: TextView
@@ -68,7 +69,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         updateState(
             status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
-            result = "ಮಾತನಾಡಿ ಬಟನ್ ಒತ್ತಿ ನಿಮ್ಮ ಪ್ರಶ್ನೆ ಕೇಳಿ.",
+            result = "This is Thiru. How can I help you?",
             speakText = null
         )
 
@@ -99,7 +100,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
                     kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
                 ) {
-                    textToSpeech?.language = Locale.getDefault()
+                    textToSpeech?.language = Locale.US
                 }
                 textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
@@ -122,6 +123,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 })
                 isTtsReady = true
+
+                if (!hasSpokenWelcome) {
+                    hasSpokenWelcome = true
+                    speakSafely("This is Thiru. How can I help you?")
+                }
             } catch (_: Exception) {
                 isTtsReady = false
             }
@@ -429,26 +435,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val taughtReply = tryTeachNewKnowledge(rawInput)
         if (taughtReply != null) return taughtReply
 
-        // 3. ಸೇವ್ ಆಗಿರುವ ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಕೇಳಿದಾಗ
-        val wantsRecallAll = containsAny(
-            text,
-            listOf(
-                "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
-                "what did i tell", "my reminders", "show reminders", "list reminders",
-                "can you remind me now", "remind me now"
-            )
-        )
-        if (wantsRecallAll) {
+        // 3. Recall ಪ್ರಶ್ನೆ ಮೊದಲು ಚೆಕ್ ಮಾಡುವುದು (ಹೊಸ ರಿಮೈಂಡರ್ ಆಗಿ ಸೇವ್ ಆಗದಂತೆ ತಡೆಯಲು)
+        val isRecallQuery = isRecallQuestion(text)
+        if (isRecallQuery) {
             val notes = loadOwnMemoryNotes()
             return if (notes.isEmpty()) {
-                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ. ಉದಾಹರಣೆಗೆ 'ಸಂಜೆ 6 ಗಂಟೆಗೆ ಫಂಕ್ಷನ್ ಇದೆ ನೆನಪಿಸು' ಎಂದು ಹೇಳಿ."
+                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ. ಉದಾಹರಣೆಗೆ 'ಸಂಜೆ 7 ಗಂಟೆಗೆ ಫ್ರೆಂಡ್ ಬರ್ತ್‌ಡೇ ಇದೆ ನೆನಪಿಸು' ಎಂದು ಹೇಳಿ."
             } else {
                 val numbered = notes.mapIndexed { idx, item -> "${idx + 1}. $item" }.joinToString(" | ")
                 "ನಿಮ್ಮ ಮೆಮೊರಿಯಲ್ಲಿರುವ ರಿಮೈಂಡರ್‌ಗಳು: $numbered."
             }
         }
 
-        // 4. ಸಹಜ ಮಾತಿನಲ್ಲೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡುವುದು (ವಾಕ್ಯದ ಮೊದಲಲ್ಲಿ, ಮಧ್ಯದಲ್ಲಿ ಅಥವಾ ಕೊನೆಯಲ್ಲಿ ಬಂದರೂ ಸರಿ)
+        // 4. ಸಹಜ ಮಾತಿನಲ್ಲೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡುವುದು (recall ಪ್ರಶ್ನೆ ಅಲ್ಲದಿದ್ದರೆ ಮಾತ್ರ)
         val wantsSaveReminder = containsAny(
             text,
             listOf(
@@ -468,7 +467,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val customLearnedAnswer = findLearnedAnswer(text)
         if (customLearnedAnswer != null) return customLearnedAnswer
 
-        // 6. ಸೇವ್ ಮಾಡಿದ ರಿಮೈಂಡರ್‌ಗಳಲ್ಲಿ ನಿಜವಾದ ವಿಷಯದ ಪದ ಹುಡುಕುವುದು (repeat ಬಗ್ ಇಲ್ಲದೆ)
+        // 6. ಸೇವ್ ಮಾಡಿದ ರಿಮೈಂಡರ್‌ಗಳಲ್ಲಿ ನಿಜವಾದ ವಿಷಯದ ಪದ ಹುಡುಕುವುದು
         val matchedNote = findRelevantSavedNote(text)
         if (matchedNote != null) {
             return "ನಿಮ್ಮ ರಿಮೈಂಡರ್ ಪ್ರಕಾರ: $matchedNote."
@@ -479,6 +478,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (builtInKnowledge != null) return builtInKnowledge
 
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
+    }
+
+    private fun isRecallQuestion(text: String): Boolean {
+        val recallPhrases = listOf(
+            "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
+            "what did i tell", "what i told", "my reminders", "show reminders",
+            "list reminders", "can you remind me now", "remind me now",
+            "what did you remember", "ಏನು ಹೇಳಿದೆ"
+        )
+        if (containsAny(text, recallPhrases)) return true
+
+        val asksWhat = containsAny(text, listOf("what ", "what?", "ಏನು"))
+        val asksRecall = containsAny(text, listOf("told", "remember", "remind", "ನೆನಪು", "ಹೇಳಿ"))
+        return asksWhat && asksRecall
     }
 
     private fun cleanReminderPhrase(rawInput: String): String {
