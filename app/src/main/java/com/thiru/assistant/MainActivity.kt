@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             updateState(
                 status = "ತಿರು ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
                 result = "ರಿಮೈಂಡರ್: $triggeredAlert",
-                speakText = "This is Thiru. You asked me to remind you: $triggeredAlert"
+                speakText = "This is Thiru. Reminder: $triggeredAlert"
             )
         } else {
             updateState(
@@ -133,7 +133,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (status == TextToSpeech.SUCCESS) {
             try {
-                configureBluetoothTts(textToSpeech)
                 val kannadaResult = textToSpeech?.setLanguage(Locale("kn", "IN"))
                 if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
                     kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
@@ -450,7 +449,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.2f", ans)
         return "ಉತ್ತರ $formatted."
     }
-        private fun processOwnThiruBrain(rawInput: String): String {
+       private fun processOwnThiruBrain(rawInput: String): String {
         val text = rawInput.lowercase(Locale.ROOT).trim()
 
         val wantsDelete = containsAny(text, listOf("delete", "remove", "clear", "ಅಳಿಸು", "ಡಿಲೀಟ್", "ತೆಗೆದುಹಾಕು", "ಕ್ಲಿಯರ್"))
@@ -679,7 +678,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> null
         }
     }
-        private fun deliverReply(userText: String, reply: String) {
+
+    private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
             status = "ತಿರು ಉತ್ತರ",
@@ -764,21 +764,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun speakSafely(text: String) {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
-            configureBluetoothTts(textToSpeech)
             requestAudioFocusSafely()
-            @Suppress("DEPRECATION")
-            val params = HashMap<String, String>().apply {
-                put(
-                    TextToSpeech.Engine.KEY_PARAM_STREAM,
-                    AudioManager.STREAM_MUSIC.toString()
-                )
-                put(
-                    TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID,
-                    "thiru_utterance"
-                )
-            }
-            @Suppress("DEPRECATION")
-            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, params)
+            textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
         } catch (_: Exception) {
             releaseAudioFocusSafely()
         }
@@ -889,7 +876,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 ttsRef = TextToSpeech(context.applicationContext) { initStatus ->
                     if (initStatus == TextToSpeech.SUCCESS && ttsRef != null) {
                         try {
-                            configureBluetoothTts(ttsRef)
                             val kannadaResult = ttsRef.setLanguage(Locale("kn", "IN"))
                             if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
                                 kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
@@ -916,19 +902,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                     finishOnce()
                                 }
                             })
-                            @Suppress("DEPRECATION")
-                            val params = HashMap<String, String>().apply {
-                                put(
-                                    TextToSpeech.Engine.KEY_PARAM_STREAM,
-                                    AudioManager.STREAM_MUSIC.toString()
-                                )
-                                put(
-                                    TextToSpeech.Engine.KEY_PARAM_UTTERANCE_ID,
-                                    "thiru_alarm_bluetooth"
-                                )
-                            }
-                            @Suppress("DEPRECATION")
-                            ttsRef.speak(spokenText, TextToSpeech.QUEUE_FLUSH, params)
+                            ttsRef.speak(
+                                spokenText,
+                                TextToSpeech.QUEUE_FLUSH,
+                                null,
+                                "thiru_alarm_bluetooth"
+                            )
+                        } catch (_: Exception) {
+                            try {
+                                                            ttsRef?.shutdown()
                         } catch (_: Exception) {
                             try {
                                 ttsRef?.shutdown()
@@ -954,18 +936,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         const val REMINDER_CHANNEL_ID = "thiru_reminder_channel"
         const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
 
-        fun configureBluetoothTts(tts: TextToSpeech?) {
-            try {
-                if (tts == null) return
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                tts.setAudioAttributes(attrs)
-            } catch (_: Exception) {
-            }
-        }
-
         fun createReminderNotificationChannel(context: Context) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -985,4 +955,5 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-}
+    }
+    
