@@ -449,7 +449,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.2f", ans)
         return "ಉತ್ತರ $formatted."
     }
-       private fun processOwnThiruBrain(rawInput: String): String {
+        private fun processOwnThiruBrain(rawInput: String): String {
         val text = rawInput.lowercase(Locale.ROOT).trim()
 
         val wantsDelete = containsAny(text, listOf("delete", "remove", "clear", "ಅಳಿಸು", "ಡಿಲೀಟ್", "ತೆಗೆದುಹಾಕು", "ಕ್ಲಿಯರ್"))
@@ -872,22 +872,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             try {
-                var ttsRef: TextToSpeech? = null
-                ttsRef = TextToSpeech(context.applicationContext) { initStatus ->
-                    if (initStatus == TextToSpeech.SUCCESS && ttsRef != null) {
+                lateinit var ttsEngine: TextToSpeech
+                ttsEngine = TextToSpeech(context.applicationContext) { initStatus ->
+                    if (initStatus == TextToSpeech.SUCCESS) {
                         try {
-                            val kannadaResult = ttsRef.setLanguage(Locale("kn", "IN"))
+                            val kannadaResult = ttsEngine.setLanguage(Locale("kn", "IN"))
                             if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
                                 kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
                             ) {
-                                ttsRef.language = Locale.US
+                                ttsEngine.language = Locale.US
                             }
-                            ttsRef.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {}
 
                                 override fun onDone(utteranceId: String?) {
                                     try {
-                                        ttsRef?.shutdown()
+                                        ttsEngine.shutdown()
                                     } catch (_: Exception) {
                                     }
                                     finishOnce()
@@ -896,13 +896,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 @Deprecated("Deprecated in Java")
                                 override fun onError(utteranceId: String?) {
                                     try {
-                                        ttsRef?.shutdown()
+                                        ttsEngine.shutdown()
                                     } catch (_: Exception) {
                                     }
                                     finishOnce()
                                 }
                             })
-                            ttsRef.speak(
+                            ttsEngine.speak(
                                 spokenText,
                                 TextToSpeech.QUEUE_FLUSH,
                                 null,
@@ -910,17 +910,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             )
                         } catch (_: Exception) {
                             try {
-                                                            ttsRef?.shutdown()
-                        } catch (_: Exception) {
-                            try {
-                                ttsRef?.shutdown()
+                                ttsEngine.shutdown()
                             } catch (_: Exception) {
                             }
                             finishOnce()
                         }
                     } else {
                         try {
-                            ttsRef?.shutdown()
+                            ttsEngine.shutdown()
                         } catch (_: Exception) {
                         }
                         finishOnce()
@@ -955,5 +952,4 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-    }
-    
+}
