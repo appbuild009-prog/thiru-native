@@ -29,6 +29,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -484,14 +485,29 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         )
         if (wantsSaveReminder) {
-            val cleanedNote = cleanReminderPhrase(rawInput)
-            if (cleanedNote.isNotEmpty()) {
-                saveOwnMemoryNote(cleanedNote)
-                val scheduledTimeLabel = tryScheduleReminderAlarm(text, cleanedNote)
-                return if (scheduledTimeLabel != null) {
-                    "ಸರಿ, $scheduledTimeLabel ಗೆ ರಿಮೈಂಡರ್ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+            val items = splitMultipleReminderItems(rawInput)
+                .map { cleanReminderPhrase(it) }
+                .filter { it.isNotEmpty() }
+
+            if (items.isNotEmpty()) {
+                val scheduledLabels = mutableListOf<String>()
+                items.forEachIndexed { idx, cleanedNote ->
+                    saveOwnMemoryNote(cleanedNote)
+                    val label = tryScheduleReminderAlarm(
+                        lowerText = text,
+                        reminderMessage = cleanedNote,
+                        orderIndex = idx
+                    )
+                    if (label != null) {
+                        scheduledLabels.add("${idx + 1}. $cleanedNote ($label)")
+                    }
+                }
+
+                return if (scheduledLabels.isNotEmpty()) {
+                    "ಸರಿ, ${scheduledLabels.size} ರಿಮೈಂಡರ್ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಿದ್ದೇನೆ: ${scheduledLabels.joinToString(" | ")}."
                 } else {
-                    "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $cleanedNote."
+                    val listed = items.mapIndexed { idx, item -> "${idx + 1}. $item" }.joinToString(" | ")
+                    "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $listed."
                 }
             }
         }
@@ -510,6 +526,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
 
+    private fun splitMultipleReminderItems(rawInput: String): List<String> {
+        val splitRegex = Regex(
+            """(?i)\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+"""
+        )
+        val parts = rawInput.split(splitRegex).map { it.trim() }.filter { it.isNotEmpty() }
+        return if (parts.size > 1) parts else listOf(rawInput)
+    }
+
     private fun isRecallQuestion(text: String): Boolean {
         val recallPhrases = listOf(
             "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
@@ -525,7 +549,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return startsLikeQuestion && asksRecall
     }
 
-    private fun tryScheduleReminderAlarm(lowerText: String, reminderMessage: String): String? {
+    private fun tryScheduleReminderAlarm(
+        lowerText: String,
+        reminderMessage: String,
+        orderIndex: Int = 0
+    ): String? {
         val timeMatch = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)?\b""")
             .find(lowerText) ?: return null
 
@@ -555,13 +583,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (isTomorrow || before(Calendar.getInstance())) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
+            if (orderIndex > 0) {
+                add(Calendar.SECOND, orderIndex * 2)
+            }
         }
 
         return try {
             val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
-            val requestCode = ((reminderMessage.hashCode() and 0x7FFFFFFF) % 90000) + 1000
+            val seq = alarmSequenceCounter.incrementAndGet()
+            val requestCode = (((reminderMessage.hashCode() xor (seq * 9973)) and 0x7FFFFFFF) % 890000) + 10000
+            val spokenLabel = when (orderIndex) {
+                0 -> if (splitMultipleReminderItems(lowerText).size > 1) "First reminder: $reminderMessage" else "Reminder: $reminderMessage"
+                1 -> "Second reminder: $reminderMessage"
+                2 -> "Third reminder: $reminderMessage"
+                else -> "Reminder ${orderIndex + 1}: $reminderMessage"
+            }
             val intent = Intent(this, ReminderAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_ALERT_MESSAGE, reminderMessage)
+                putExtra(EXTRA_SPOKEN_MESSAGE, spokenLabel)
+                putExtra(EXTRA_ALERT_INDEX, orderIndex)
             }
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = PendingIntent.getBroadcast(this, requestCode, intent, flags)
@@ -821,6 +861,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val message = intent.getStringExtra(EXTRA_ALERT_MESSAGE).orEmpty().ifBlank {
                 "ನಿಮ್ಮ ನಿಗದಿತ ರಿಮೈಂಡರ್ ಸಮಯವಾಗಿದೆ."
             }
+            val spokenMessage = intent.getStringExtra(EXTRA_SPOKEN_MESSAGE).orEmpty().ifBlank {
+                "Reminder: $message"
+            }
+            val alertIndex = intent.getIntExtra(EXTRA_ALERT_INDEX, 0)
             val pendingResult = goAsync()
             try {
                 createReminderNotificationChannel(context)
@@ -829,9 +873,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     putExtra(EXTRA_ALERT_MESSAGE, message)
                 }
                 val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                val uniqueRequestId = (((message.hashCode() xor (alertIndex * 7919)) and 0x7FFFFFFF) % 890000) + 10000
                 val contentPendingIntent = PendingIntent.getActivity(
                     context,
-                    (message.hashCode() and 0x7FFFFFFF),
+                    uniqueRequestId,
                     openAppIntent,
                     piFlags
                 )
@@ -849,11 +894,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     .build()
 
                 notificationManager?.notify(
-                    ((message.hashCode() and 0x7FFFFFFF) % 90000) + 5000,
+                    uniqueRequestId + 5000,
                     notification
-                )
+                   )
 
-                speakAlarmOverBluetoothIfPossible(context, "Reminder: $message") {
+                speakAlarmOverBluetoothIfPossible(context, spokenMessage) {
                     try {
                         pendingResult.finish()
                     } catch (_: Exception) {
@@ -902,7 +947,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                         ttsEngine.shutdown()
                                     } catch (_: Exception) {
                                     }
-                                                                       finishOnce()
+                                    finishOnce()
                                 }
                             })
                             ttsEngine.speak(
@@ -935,6 +980,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val REMINDER_CHANNEL_ID = "thiru_reminder_channel"
         const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
+        const val EXTRA_SPOKEN_MESSAGE = "extra_spoken_message"
+        const val EXTRA_ALERT_INDEX = "extra_alert_index"
+        private val alarmSequenceCounter = AtomicInteger(0)
 
         fun applySmartLocale(tts: TextToSpeech?, text: String) {
             try {
@@ -964,4 +1012,4 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-}
+} 
