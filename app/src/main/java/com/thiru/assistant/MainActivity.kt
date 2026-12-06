@@ -48,6 +48,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private val conversationHistory = mutableListOf<String>()
 
+    private data class ParsedTime(
+        val hour24: Int,
+        val minute: Int,
+        val isTomorrow: Boolean
+    )
+
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -81,20 +87,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         initTextToSpeechSafely()
         setupSpeechRecognizerSafely()
 
-        val triggeredAlert = intent?.getStringExtra(EXTRA_ALERT_MESSAGE)
-        if (!triggeredAlert.isNullOrBlank()) {
-            updateState(
-                status = "ತಿರು ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
-                result = "ರಿಮೈಂಡರ್: $triggeredAlert",
-                speakText = "Reminder: $triggeredAlert"
-            )
-        } else {
-            updateState(
-                status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
-                result = "This is Thiru. How can I help you?",
-                speakText = null
-            )
-        }
+        handleIncomingAlertIntent(intent, speakImmediately = false)
 
         btnListen.setOnClickListener {
             if (isListening) {
@@ -102,6 +95,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 checkPermissionAndListen()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingAlertIntent(intent, speakImmediately = isTtsReady)
+    }
+
+    private fun handleIncomingAlertIntent(targetIntent: Intent?, speakImmediately: Boolean) {
+        val triggeredAlert = targetIntent?.getStringExtra(EXTRA_ALERT_MESSAGE)
+        if (!triggeredAlert.isNullOrBlank()) {
+            val spoken = targetIntent?.getStringExtra(EXTRA_SPOKEN_MESSAGE)
+                ?.takeIf { it.isNotBlank() }
+                ?: "Reminder: $triggeredAlert"
+            updateState(
+                status = "ತಿರು ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
+                result = "ರಿಮೈಂಡರ್: $triggeredAlert",
+                speakText = if (speakImmediately) spoken else null
+            )
+        } else if (!hasSpokenWelcome) {
+            updateState(
+                status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
+                result = "This is Thiru. How can I help you?",
+                speakText = null
+            )
         }
     }
 
@@ -160,7 +179,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val triggeredAlert = intent?.getStringExtra(EXTRA_ALERT_MESSAGE)
                 if (!triggeredAlert.isNullOrBlank() && !hasSpokenWelcome) {
                     hasSpokenWelcome = true
-                    speakSafely("Reminder: $triggeredAlert")
+                    val spoken = intent?.getStringExtra(EXTRA_SPOKEN_MESSAGE)
+                        ?.takeIf { it.isNotBlank() }
+                        ?: "Reminder: $triggeredAlert"
+                    speakSafely(spoken)
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     speakSafely("This is Thiru. How can I help you?")
@@ -485,19 +507,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         )
         if (wantsSaveReminder) {
-            val items = splitMultipleReminderItems(rawInput)
+            val rawItems = splitMultipleReminderItems(rawInput)
+            val fallbackTime = extractReminderTime(text)
+            val cleanedItems = rawItems
                 .map { cleanReminderPhrase(it) }
                 .filter { it.isNotEmpty() }
 
-            if (items.isNotEmpty()) {
+            if (cleanedItems.isNotEmpty()) {
                 val scheduledLabels = mutableListOf<String>()
-                items.forEachIndexed { idx, cleanedNote ->
+                cleanedItems.forEachIndexed { idx, cleanedNote ->
                     saveOwnMemoryNote(cleanedNote)
-                    val label = tryScheduleReminderAlarm(
-                        lowerText = text,
-                        reminderMessage = cleanedNote,
-                        orderIndex = idx
-                    )
+                    val itemLower = rawItems.getOrElse(idx) { rawInput }.lowercase(Locale.ROOT)
+                    val timeForItem = extractReminderTime(itemLower) ?: fallbackTime
+                    val label = if (timeForItem != null) {
+                        scheduleSingleReminderAlarm(
+                            parsedTime = timeForItem,
+                            reminderMessage = cleanedNote,
+                            orderIndex = idx,
+                            totalCount = cleanedItems.size
+                        )
+                    } else {
+                        null
+                    }
                     if (label != null) {
                         scheduledLabels.add("${idx + 1}. $cleanedNote ($label)")
                     }
@@ -506,7 +537,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 return if (scheduledLabels.isNotEmpty()) {
                     "ಸರಿ, ${scheduledLabels.size} ರಿಮೈಂಡರ್ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಿದ್ದೇನೆ: ${scheduledLabels.joinToString(" | ")}."
                 } else {
-                    val listed = items.mapIndexed { idx, item -> "${idx + 1}. $item" }.joinToString(" | ")
+                    val listed = cleanedItems.mapIndexed { idx, item -> "${idx + 1}. $item" }.joinToString(" | ")
                     "ಸರಿ, ಹೊಸ ರಿಮೈಂಡರ್ ಸೇವ್ ಮಾಡಿದ್ದೇನೆ: $listed."
                 }
             }
@@ -528,59 +559,71 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun splitMultipleReminderItems(rawInput: String): List<String> {
         val splitRegex = Regex(
-            """(?i)\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+"""
+            """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
         )
-        val parts = rawInput.split(splitRegex).map { it.trim() }.filter { it.isNotEmpty() }
+        val parts = rawInput.split(splitRegex)
+            .map { it.trim() }
+            .filter { cleanReminderPhrase(it).isNotEmpty() }
         return if (parts.size > 1) parts else listOf(rawInput)
     }
 
-    private fun isRecallQuestion(text: String): Boolean {
-        val recallPhrases = listOf(
-            "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
-            "what did i tell", "what i told", "my reminders", "show reminders",
-            "list reminders", "can you remind me now", "remind me now",
-            "what did you remember", "ಏನು ಹೇಳಿದೆ", "can i told", "did i tell"
-        )
-        if (containsAny(text, recallPhrases)) return true
-
-        val startsLikeQuestion = text.startsWith("can ") || text.startsWith("did ") ||
-            text.startsWith("what ") || text.startsWith("when ") || text.startsWith("where ")
-        val asksRecall = containsAny(text, listOf("told", "remember", "remind", "ನೆನಪು", "ಹೇಳಿ"))
-        return startsLikeQuestion && asksRecall
-    }
-
-    private fun tryScheduleReminderAlarm(
-        lowerText: String,
-        reminderMessage: String,
-        orderIndex: Int = 0
-    ): String? {
-        val timeMatch = Regex("""\b(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)?\b""")
-            .find(lowerText) ?: return null
-
-        var hour = timeMatch.groupValues[1].toIntOrNull() ?: return null
-        val minute = timeMatch.groupValues[2].toIntOrNull() ?: 0
-        val periodRaw = timeMatch.groupValues[3].replace(".", "")
-
-        if (hour !in 1..23 || minute !in 0..59) return null
-
+    private fun extractReminderTime(lowerText: String): ParsedTime? {
+        val isTomorrow = containsAny(lowerText, listOf("tomorrow", "ನಾಳೆ"))
         val isEveningOrNight = containsAny(lowerText, listOf("evening", "night", "tonight", "ಸಂಜೆ", "ರಾತ್ರಿ"))
+        val isAfternoon = containsAny(lowerText, listOf("afternoon", "ಮಧ್ಯಾಹ್ನ"))
         val isMorning = containsAny(lowerText, listOf("morning", "ಬೆಳಿಗ್ಗೆ"))
 
-        when {
-            periodRaw == "pm" && hour in 1..11 -> hour += 12
-            periodRaw == "am" && hour == 12 -> hour = 0
-            periodRaw.isEmpty() && isEveningOrNight && hour in 1..11 -> hour += 12
-            periodRaw.isEmpty() && isMorning && hour == 12 -> hour = 0
+        // 1) Explicit colon or space time with am/pm/ಗಂಟೆ (e.g., 2:15 p.m., 2 20 pm, 7 ಗಂಟೆ)
+        val explicitMatch = Regex(
+            """\b(\d{1,2})(?:\s*[:.]\s*(\d{2})|\s+(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b"""
+        ).find(lowerText)
+
+        if (explicitMatch != null) {
+            var hour = explicitMatch.groupValues[1].toIntOrNull() ?: return null
+            val minuteStr = explicitMatch.groupValues[2].ifEmpty { explicitMatch.groupValues[3] }
+            val minute = minuteStr.toIntOrNull() ?: 0
+            val periodRaw = explicitMatch.groupValues[4].replace(Regex("""[\s.]"""), "")
+
+            if (hour !in 1..23 || minute !in 0..59) return null
+
+            when {
+                periodRaw == "pm" && hour in 1..11 -> hour += 12
+                periodRaw == "am" && hour == 12 -> hour = 0
+                periodRaw == "ಗಂಟೆ" && (isEveningOrNight || isAfternoon) && hour in 1..11 -> hour += 12
+                periodRaw == "ಗಂಟೆ" && isMorning && hour == 12 -> hour = 0
+            }
+            return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
         }
 
+        // 2) Colon time without am/pm (e.g., 14:30 or 7:15)
+        val colonMatch = Regex("""\b(\d{1,2})\s*:\s*(\d{2})\b""").find(lowerText)
+        if (colonMatch != null) {
+            var hour = colonMatch.groupValues[1].toIntOrNull() ?: return null
+            val minute = colonMatch.groupValues[2].toIntOrNull() ?: return null
+            if (hour !in 0..23 || minute !in 0..59) return null
+
+            if (hour in 1..11 && (isEveningOrNight || isAfternoon)) {
+                hour += 12
+            }
+            return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+        }
+
+        return null
+    }
+
+    private fun scheduleSingleReminderAlarm(
+        parsedTime: ParsedTime,
+        reminderMessage: String,
+        orderIndex: Int,
+        totalCount: Int
+    ): String? {
         val cal = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
+            set(Calendar.HOUR_OF_DAY, parsedTime.hour24)
+            set(Calendar.MINUTE, parsedTime.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
 
-            val isTomorrow = containsAny(lowerText, listOf("tomorrow", "ನಾಳೆ"))
-            if (isTomorrow || before(Calendar.getInstance())) {
+            if (parsedTime.isTomorrow || before(Calendar.getInstance())) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
             if (orderIndex > 0) {
@@ -592,12 +635,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return null
             val seq = alarmSequenceCounter.incrementAndGet()
             val requestCode = (((reminderMessage.hashCode() xor (seq * 9973)) and 0x7FFFFFFF) % 890000) + 10000
-            val spokenLabel = when (orderIndex) {
-                0 -> if (splitMultipleReminderItems(lowerText).size > 1) "First reminder: $reminderMessage" else "Reminder: $reminderMessage"
-                1 -> "Second reminder: $reminderMessage"
-                2 -> "Third reminder: $reminderMessage"
+            val spokenLabel = when {
+                totalCount <= 1 -> "Reminder: $reminderMessage"
+                orderIndex == 0 -> "First reminder: $reminderMessage"
+                orderIndex == 1 -> "Second reminder: $reminderMessage"
+                orderIndex == 2 -> "Third reminder: $reminderMessage"
                 else -> "Reminder ${orderIndex + 1}: $reminderMessage"
             }
+
             val intent = Intent(this, ReminderAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_ALERT_MESSAGE, reminderMessage)
                 putExtra(EXTRA_SPOKEN_MESSAGE, spokenLabel)
@@ -618,18 +663,33 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun isRecallQuestion(text: String): Boolean {
+        val recallPhrases = listOf(
+            "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
+            "what did i tell", "what i told", "my reminders", "show reminders",
+            "list reminders", "can you remind me now", "remind me now",
+            "what did you remember", "ಏನು ಹೇಳಿದೆ", "can i told", "did i tell"
+        )
+        if (containsAny(text, recallPhrases)) return true
+
+        val startsLikeQuestion = text.startsWith("can ") || text.startsWith("did ") ||
+            text.startsWith("what ") || text.startsWith("when ") || text.startsWith("where ")
+        val asksRecall = containsAny(text, listOf("told", "remember", "remind", "ನೆನಪು", "ಹೇಳಿ"))
+        return startsLikeQuestion && asksRecall
+    }
+
     private fun cleanReminderPhrase(rawInput: String): String {
         var cleaned = rawInput
         val patterns = listOf(
             """\b(he|hey|hi|hello|ok|okay|bro|listen clearly)\s*[,\.\-]?\s*(thiru|tiru)\b""",
             """\b(he|hey|hi|hello|ok|okay|bro)\b""",
             """\b(thiru|tiru)\b""",
-            """\b(in|at|around|by|before|after)\s+\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm)?\b""",
-            """\b\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)\b""",
-            """\b(today|tonight|tomorrow|morning|evening|night)\b""",
+            """\b(in|at|around|by|before|after)\s+\d{1,2}(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b""",
+            """\b\d{1,2}(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b""",
+            """\b(today|tonight|tomorrow|morning|afternoon|evening|night)\b""",
             """\b(i|you)\s+(should|need to|have to|must|will)\s+(remind\s+me(\s+to)?|remember(\s+to)?|go\s+to\s+remind)?\b""",
             """\b(remind\s+me(\s+to)?|you\s+should\s+remind|should\s+remind|remind(\s+to)?|remember\s+that)\b""",
-            """(ಹೇ\s*ತಿರು|ತಿರು|ಇವತ್ತು|ನಾಳೆ|ಬೆಳಿಗ್ಗೆ|ಸಂಜೆ|ರಾತ್ರಿ|ನೆನಪು\s*ಮಾಡು|ನೆನಪಿಸು|ರಿಮೈಂಡ್\s*ಮಾಡು|ರಿಮೈಂಡರ್\s*ಇಡು|ನೆನಪಿಟ್ಟುಕೋ)"""
+            """(ಹೇ\s*ತಿರು|ತಿರು|ಇವತ್ತು|ನಾಳೆ|ಬೆಳಿಗ್ಗೆ|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ರಾತ್ರಿ|ನೆನಪು\s*ಮಾಡು|ನೆನಪಿಸು|ರಿಮೈಂಡ್\s*ಮಾಡು|ರಿಮೈಂಡರ್\s*ಇಡು|ನೆನಪಿಟ್ಟುಕೋ)"""
         )
         for (pat in patterns) {
             cleaned = cleaned.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
@@ -871,6 +931,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val openAppIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                     putExtra(EXTRA_ALERT_MESSAGE, message)
+                    putExtra(EXTRA_SPOKEN_MESSAGE, spokenMessage)
                 }
                 val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 val uniqueRequestId = (((message.hashCode() xor (alertIndex * 7919)) and 0x7FFFFFFF) % 890000) + 10000
@@ -896,7 +957,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 notificationManager?.notify(
                     uniqueRequestId + 5000,
                     notification
-                   )
+                )
 
                 speakAlarmOverBluetoothIfPossible(context, spokenMessage) {
                     try {
@@ -1012,4 +1073,4 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-} 
+}
