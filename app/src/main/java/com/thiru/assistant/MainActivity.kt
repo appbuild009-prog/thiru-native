@@ -85,7 +85,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             updateState(
                 status = "ತಿರು ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
                 result = "ರಿಮೈಂಡರ್: $triggeredAlert",
-                speakText = "This is Thiru. Reminder: $triggeredAlert"
+                speakText = "Reminder: $triggeredAlert"
             )
         } else {
             updateState(
@@ -133,12 +133,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         if (status == TextToSpeech.SUCCESS) {
             try {
-                val kannadaResult = textToSpeech?.setLanguage(Locale("kn", "IN"))
-                if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
-                    kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
-                ) {
-                    textToSpeech?.language = Locale.US
-                }
+                textToSpeech?.language = Locale("kn", "IN")
                 textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
 
@@ -164,7 +159,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val triggeredAlert = intent?.getStringExtra(EXTRA_ALERT_MESSAGE)
                 if (!triggeredAlert.isNullOrBlank() && !hasSpokenWelcome) {
                     hasSpokenWelcome = true
-                    speakSafely("This is Thiru. Reminder: $triggeredAlert")
+                    speakSafely("Reminder: $triggeredAlert")
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     speakSafely("This is Thiru. How can I help you?")
@@ -585,15 +580,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun cleanReminderPhrase(rawInput: String): String {
         var cleaned = rawInput
-        val fillers = listOf(
-            "hey bro", "listen clearly", "hey thiru", "ok thiru", "okay",
-            "you should remind me", "should remind me", "remind me", "reminder", "remind",
-            "ಹೇ ತಿರು", "ತಿರು", "ನೆನಪು ಮಾಡು", "ನೆನಪಿಸು", "ರಿಮೈಂಡ್ ಮಾಡು", "ರಿಮೈಂಡರ್ ಇಡು", "ನೆನಪಿಟ್ಟುಕೋ", "remember that"
+        val patterns = listOf(
+            """\b(hey|hi|hello|ok|okay|bro|listen clearly)\s+(thiru|tiru)\b""",
+            """\b(thiru|tiru)\b""",
+            """\b(in|at|around|by|before|after)\s+\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm)?\b""",
+            """\b\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)\b""",
+            """\b(today|tonight|tomorrow|morning|evening|night)\b""",
+            """\b(i|you)\s+(should|need to|have to|must|will)\s+(remind\s+me(\s+to)?|remember(\s+to)?|go\s+to\s+remind)?\b""",
+            """\b(remind\s+me(\s+to)?|you\s+should\s+remind|should\s+remind|remind(\s+to)?|remember\s+that)\b""",
+            """(ಹೇ\s*ತಿರು|ತಿರು|ಇವತ್ತು|ನಾಳೆ|ಬೆಳಿಗ್ಗೆ|ಸಂಜೆ|ರಾತ್ರಿ|ನೆನಪು\s*ಮಾಡು|ನೆನಪಿಸು|ರಿಮೈಂಡ್\s*ಮಾಡು|ರಿಮೈಂಡರ್\s*ಇಡು|ನೆನಪಿಟ್ಟುಕೋ)"""
         )
-        for (phrase in fillers) {
-            cleaned = cleaned.replace(Regex(Regex.escape(phrase), RegexOption.IGNORE_CASE), " ")
+        for (pat in patterns) {
+            cleaned = cleaned.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
         }
-        return cleaned.replace(Regex("""\s+"""), " ").trim().trim(',', '.', '-')
+        return cleaned
+            .replace(Regex("""\s+"""), " ")
+            .replace(Regex("""^[,\.\-\s:]+|[,\.\-\s:]+$"""), "")
+            .trim()
     }
 
     private fun findRelevantSavedNote(userQueryLower: String): String? {
@@ -764,6 +767,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun speakSafely(text: String) {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
+            applySmartLocale(textToSpeech, text)
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
         } catch (_: Exception) {
@@ -876,12 +880,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 ttsEngine = TextToSpeech(context.applicationContext) { initStatus ->
                     if (initStatus == TextToSpeech.SUCCESS) {
                         try {
-                            val kannadaResult = ttsEngine.setLanguage(Locale("kn", "IN"))
-                            if (kannadaResult == TextToSpeech.LANG_MISSING_DATA ||
-                                kannadaResult == TextToSpeech.LANG_NOT_SUPPORTED
-                            ) {
-                                ttsEngine.language = Locale.US
-                            }
+                            applySmartLocale(ttsEngine, spokenText)
                             ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {}
 
@@ -904,7 +903,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             })
                             ttsEngine.speak(
                                 spokenText,
-                                TextToSpeech.QUEUE_FLUSH,
+                                                                TextToSpeech.QUEUE_FLUSH,
                                 null,
                                 "thiru_alarm_bluetooth"
                             )
@@ -932,6 +931,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     companion object {
         const val REMINDER_CHANNEL_ID = "thiru_reminder_channel"
         const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
+
+        fun applySmartLocale(tts: TextToSpeech?, text: String) {
+            try {
+                if (tts == null) return
+                val hasKannada = text.any { it.code in 0x0C80..0x0CFF }
+                tts.language = if (hasKannada) Locale("kn", "IN") else Locale.US
+            } catch (_: Exception) {
+            }
+        }
 
         fun createReminderNotificationChannel(context: Context) {
             try {
