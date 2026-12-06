@@ -20,6 +20,9 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -42,9 +45,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var isListening = false
     private var hasSpokenWelcome = false
 
+    private lateinit var tvGreetingTitle: TextView
     private lateinit var tvStatus: TextView
     private lateinit var tvResult: TextView
     private lateinit var btnListen: Button
+    private lateinit var btnMenu: ImageButton
+    private lateinit var ivBluetooth: ImageView
+    private lateinit var ivThiruAvatar: ImageView
 
     private val conversationHistory = mutableListOf<String>()
 
@@ -77,11 +84,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        tvGreetingTitle = findViewById(R.id.tvGreetingTitle)
         tvStatus = findViewById(R.id.tvStatus)
         tvResult = findViewById(R.id.tvResult)
         btnListen = findViewById(R.id.btnListen)
+        btnMenu = findViewById(R.id.btnMenu)
+        ivBluetooth = findViewById(R.id.ivBluetooth)
+        ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        setupAvatarAndBluetoothUi()
+        setupTopMenu()
         createReminderNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
         initTextToSpeechSafely()
@@ -98,6 +111,84 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun setupAvatarAndBluetoothUi() {
+        try {
+            val customResId = resources.getIdentifier("thiru_avatar", "drawable", packageName)
+            val drawable = if (customResId != 0) {
+                ContextCompat.getDrawable(this, customResId)
+            } else {
+                ContextCompat.getDrawable(this, android.R.drawable.sym_def_app_icon)
+            }
+            if (drawable != null) {
+                ivThiruAvatar.setImageDrawable(drawable)
+            }
+        } catch (_: Exception) {
+        }
+
+        refreshBluetoothIndicator()
+    }
+
+    private fun refreshBluetoothIndicator() {
+        try {
+            val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
+                audioManager?.isBluetoothScoOn == true
+            ivBluetooth.alpha = if (isBtOn) 1.0f else 0.55f
+        } catch (_: Exception) {
+            ivBluetooth.alpha = 0.7f
+        }
+    }
+
+    private fun setupTopMenu() {
+        btnMenu.setOnClickListener { view ->
+            try {
+                val popup = PopupMenu(this, view)
+                popup.menu.add(0, 1, 0, "ಸ್ವಾಗತ ಹೇಳು (This is Thiru)")
+                popup.menu.add(0, 2, 1, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ನೋಡು")
+                popup.menu.add(0, 3, 2, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                popup.setOnMenuItemClickListener { item ->
+                    when (item.itemId) {
+                        1 -> {
+                            val greeting = "This is Thiru. How can I help you?"
+                            tvGreetingTitle.text = greeting
+                            updateState(
+                                status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
+                                result = greeting,
+                                speakText = greeting
+                            )
+                            true
+                        }
+                        2 -> {
+                            val notes = loadOwnMemoryNotes()
+                            val msg = if (notes.isEmpty()) {
+                                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
+                            } else {
+                                notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString("\n")
+                            }
+                            updateState(
+                                status = "ಸೇವ್ ಆದ ರಿಮೈಂಡರ್‌ಗಳು",
+                                result = msg,
+                                speakText = null
+                            )
+                            true
+                        }
+                        3 -> {
+                            clearAllMemoryNotes()
+                            updateState(
+                                status = "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
+                                result = "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ.",
+                                speakText = "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ."
+                            )
+                            true
+                        }
+                        else -> false
+                    }
+                }
+                popup.show()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -105,6 +196,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun handleIncomingAlertIntent(targetIntent: Intent?, speakImmediately: Boolean) {
+        refreshBluetoothIndicator()
         val triggeredAlert = targetIntent?.getStringExtra(EXTRA_ALERT_MESSAGE)
         if (!triggeredAlert.isNullOrBlank()) {
             val spoken = targetIntent?.getStringExtra(EXTRA_SPOKEN_MESSAGE)
@@ -116,15 +208,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 speakText = if (speakImmediately) spoken else null
             )
         } else if (!hasSpokenWelcome) {
+            val greeting = "This is Thiru. How can I help you?"
+            tvGreetingTitle.text = greeting
             updateState(
                 status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
-                result = "This is Thiru. How can I help you?",
+                result = greeting,
                 speakText = null
             )
         }
     }
-
-    private fun requestNotificationPermissionIfNeeded() {
+        private fun requestNotificationPermissionIfNeeded() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -185,7 +278,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     speakSafely(spoken)
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
-                    speakSafely("This is Thiru. How can I help you?")
+                    val greeting = "This is Thiru. How can I help you?"
+                    tvGreetingTitle.text = greeting
+                    speakSafely(greeting)
                 }
             } catch (_: Exception) {
                 isTtsReady = false
@@ -321,6 +416,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             stopSpeakingSafely()
             requestAudioFocusSafely()
+            refreshBluetoothIndicator()
 
             if (speechRecognizer == null) {
                 setupSpeechRecognizerSafely()
@@ -413,6 +509,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun processUserQueryWithAiBrain(userText: String) {
+        val normalizedLower = userText.lowercase(Locale.ROOT).trim()
+        val isWakeOnly = normalizedLower in setOf(
+            "hey thiru", "hi thiru", "hello thiru", "thiru", "ಹೇ ತಿರು", "ತಿರು"
+        )
+        if (isWakeOnly) {
+            val greeting = "This is Thiru. How can I help you?"
+            tvGreetingTitle.text = greeting
+            deliverReply(userText, greeting)
+            return
+        }
+
         val instantReply = checkInstantLocalCommands(userText)
         if (instantReply != null) {
             deliverReply(userText, instantReply)
@@ -573,7 +680,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val isAfternoon = containsAny(lowerText, listOf("afternoon", "ಮಧ್ಯಾಹ್ನ"))
         val isMorning = containsAny(lowerText, listOf("morning", "ಬೆಳಿಗ್ಗೆ"))
 
-        // 1) Explicit colon or space time with am/pm/ಗಂಟೆ (e.g., 2:15 p.m., 2 20 pm, 7 ಗಂಟೆ)
         val explicitMatch = Regex(
             """\b(\d{1,2})(?:\s*[:.]\s*(\d{2})|\s+(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b"""
         ).find(lowerText)
@@ -595,7 +701,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
         }
 
-        // 2) Colon time without am/pm (e.g., 14:30 or 7:15)
         val colonMatch = Regex("""\b(\d{1,2})\s*:\s*(\d{2})\b""").find(lowerText)
         if (colonMatch != null) {
             var hour = colonMatch.groupValues[1].toIntOrNull() ?: return null
@@ -702,8 +807,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
         }
     }
-
-    private fun findRelevantSavedNote(userQueryLower: String): String? {
+       private fun findRelevantSavedNote(userQueryLower: String): String? {
         val stopWords = setOf(
             "remind", "reminder", "reminders", "you", "should", "going", "am", "the",
             "for", "and", "can", "now", "tell", "something", "hey", "okay", "bro",
@@ -750,7 +854,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun checkBuiltInKnowledge(text: String): String? {
         return when {
             containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hello", "namaskara", "hey thiru")) ->
-                "ಹೇ ದಿಸ್ ಇಸ್ ತಿರು! ನಮಸ್ಕಾರ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?"
+                "This is Thiru. How can I help you?"
 
             containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
                 "ನಾನು ಸೂಪರ್ ಆಗಿದ್ದೇನೆ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಯಾವ ಕೆಲಸ ಮಾಡೋಣ?"
