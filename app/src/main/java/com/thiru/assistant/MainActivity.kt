@@ -581,7 +581,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun cleanReminderPhrase(rawInput: String): String {
         var cleaned = rawInput
         val patterns = listOf(
-            """\b(hey|hi|hello|ok|okay|bro|listen clearly)\s+(thiru|tiru)\b""",
+            """\b(he|hey|hi|hello|ok|okay|bro|listen clearly)\s*[,\.\-]?\s*(thiru|tiru)\b""",
+            """\b(he|hey|hi|hello|ok|okay|bro)\b""",
             """\b(thiru|tiru)\b""",
             """\b(in|at|around|by|before|after)\s+\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm)?\b""",
             """\b\d{1,2}(?::\d{2})?\s*(a\.?m\.?|p\.?m\.?|am|pm|ಗಂಟೆ)\b""",
@@ -593,10 +594,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         for (pat in patterns) {
             cleaned = cleaned.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
         }
-        return cleaned
+        val finalized = cleaned
             .replace(Regex("""\s+"""), " ")
             .replace(Regex("""^[,\.\-\s:]+|[,\.\-\s:]+$"""), "")
             .trim()
+        return finalized.replaceFirstChar { ch ->
+            if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
+        }
     }
 
     private fun findRelevantSavedNote(userQueryLower: String): String? {
@@ -898,12 +902,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                         ttsEngine.shutdown()
                                     } catch (_: Exception) {
                                     }
-                                    finishOnce()
+                                                                       finishOnce()
                                 }
                             })
                             ttsEngine.speak(
                                 spokenText,
-                                                                TextToSpeech.QUEUE_FLUSH,
+                                TextToSpeech.QUEUE_FLUSH,
                                 null,
                                 "thiru_alarm_bluetooth"
                             )
