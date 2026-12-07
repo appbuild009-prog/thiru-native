@@ -4,133 +4,124 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#030712"
-    android:paddingStart="20dp"
-    android:paddingEnd="20dp"
-    android:paddingTop="18dp"
-    android:paddingBottom="22dp">
+    android:background="#000000"
+    android:padding="0dp">
 
-    <!-- Top Bar: Menu (3 dots) on Left, Bluetooth Status on Right -->
-    <ImageButton
-        android:id="@+id/btnMenu"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="Thiru Menu"
-        android:src="@android:drawable/ic_menu_more"
-        app:tint="#93C5FD"
+    <!-- background overlay with avatar, entirely seamless and no borders -->
+    <ImageView
+        android:id="@+id/ivThiruAvatar"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:contentDescription="Thiru Full Background Avatar"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <TextView
-        android:id="@+id/tvGreetingTitle"
+    <!-- Top Left: Dots and Greeting Text -->
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="8dp"
-        android:layout_marginEnd="8dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="2"
-        android:text="This is Thiru. How can I help you?"
-        android:textColor="#E2E8F0"
-        android:textSize="16sp"
-        android:textStyle="bold"
-        app:layout_constraintBottom_toBottomOf="@id/btnMenu"
-        app:layout_constraintEnd_toStartOf="@id/ivBluetooth"
-        app:layout_constraintStart_toEndOf="@id/btnMenu"
-        app:layout_constraintTop_toTopOf="@id/btnMenu" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:padding="16dp"
+        app:layout_constraintEnd_toStartOf="@+id/btnMenu"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text=":"
+            android:textColor="#FFFFFF"
+            android:textSize="28sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="12dp" />
+
+        <TextView
+            android:id="@+id/tvGreetingTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:text="This is Thiru. How can I help you?"
+            android:textColor="#FFFFFF"
+            android:textSize="16sp"
+            android:textStyle="normal" />
+    </LinearLayout>
+
+    <!-- Top Right: Menu Button -->
+    <ImageButton
+        android:id="@+id/btnMenu"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Settings Menu"
+        android:src="@android:drawable/ic_menu_more"
+        app:tint="#FFFFFF"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Hidden / transparent layers preserved for state and bluetooth but completely out of visual focus to keep screen clean -->
     <ImageView
         android:id="@+id/ivBluetooth"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:contentDescription="Bluetooth Status"
-        android:src="@android:drawable/stat_sys_data_bluetooth"
-        app:tint="#38BDF8"
-        app:layout_constraintBottom_toBottomOf="@id/btnMenu"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="@id/btnMenu" />
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:visibility="invisible"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
-    <!-- Center Glowing Blue Avatar Container -->
-    <FrameLayout
-        android:id="@+id/avatarContainer"
-        android:layout_width="250dp"
-        android:layout_height="250dp"
-        android:layout_marginTop="16dp"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/btnMenu">
-
-        <View
-            android:id="@+id/avatarGlowRing"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@android:drawable/dialog_holo_dark_frame"
-            android:alpha="0.35" />
-
-        <ImageView
-            android:id="@+id/ivThiruAvatar"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:padding="12dp"
-            android:scaleType="centerCrop"
-            android:contentDescription="Thiru Blue AI Avatar" />
-    </FrameLayout>
-
-    <!-- Status Pill -->
+    <!-- State text at bottom (Invisible but retained for functionality) -->
     <TextView
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
-        android:background="#0B192C"
-        android:paddingStart="14dp"
-        android:paddingEnd="14dp"
-        android:paddingTop="6dp"
-        android:paddingBottom="6dp"
+        android:layout_marginBottom="16dp"
         android:text="ತಿರು ಸಿದ್ಧವಾಗಿದೆ"
-        android:textColor="#38BDF8"
-        android:textSize="13sp"
-        android:textStyle="bold"
+        android:textColor="#80FFFFFF"
+        android:textSize="12sp"
+        app:layout_constraintBottom_toTopOf="@+id/btnListen"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/avatarContainer" />
+        app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Live Transcript & Reply Card -->
+    <!-- Large text input log - now styled as flat Overlay with transparent background for minimal look -->
     <androidx.core.widget.NestedScrollView
         android:id="@+id/resultScroll"
         android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_marginTop="12dp"
-        android:layout_marginBottom="14dp"
-        android:background="#091220"
-        android:padding="14dp"
-        app:layout_constraintBottom_toTopOf="@id/btnListen"
+        android:layout_height="120dp"
+        android:layout_marginStart="20dp"
+        android:layout_marginEnd="20dp"
+        android:layout_marginBottom="12dp"
+        android:background="#20000000"
+        android:padding="8dp"
+        app:layout_constraintBottom_toTopOf="@+id/tvStatus"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/tvStatus">
+        app:layout_constraintStart_toStartOf="parent">
 
         <TextView
             android:id="@+id/tvResult"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:lineSpacingExtra="4dp"
-            android:text="This is Thiru. How can I help you?"
-            android:textColor="#F8FAFC"
-            android:textSize="15sp" />
+            android:text=""
+            android:textColor="#FFFFFF"
+            android:textSize="14sp" />
     </androidx.core.widget.NestedScrollView>
 
-    <!-- Primary Listen Button -->
+    <!-- Invisible trigger - keeping Voice function active but removing massive visual buttons -->
     <Button
         android:id="@+id/btnListen"
         android:layout_width="0dp"
-        android:layout_height="54dp"
-        android:backgroundTint="#0284C7"
+        android:layout_height="50dp"
+        android:layout_marginStart="24dp"
+        android:layout_marginEnd="24dp"
+        android:layout_marginBottom="24dp"
+        android:backgroundTint="#242424"
         android:text="ಮಾತನಾಡಿ"
-        android:textAllCaps="false"
         android:textColor="#FFFFFF"
-        android:textSize="16sp"
-        android:textStyle="bold"
+        android:textAllCaps="false"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
