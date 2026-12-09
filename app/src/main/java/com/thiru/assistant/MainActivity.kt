@@ -45,13 +45,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var isListening = false
     private var hasSpokenWelcome = false
 
-    private lateinit var tvGreetingTitle: TextView
-    private lateinit var tvStatus: TextView
-    private lateinit var tvResult: TextView
-    private lateinit var btnListen: Button
-    private lateinit var btnMenu: ImageButton
-    private lateinit var ivBluetooth: ImageView
-    private lateinit var ivThiruAvatar: ImageView
+    private var tvGreeting: TextView? = null
+    private var tvStatus: TextView? = null
+    private var tvResult: TextView? = null
+    private var btnListen: Button? = null
+    private var btnMenu: ImageButton? = null
+    private var ivBluetooth: ImageView? = null
+    private var ivThiruAvatar: ImageView? = null
 
     private val conversationHistory = mutableListOf<String>()
 
@@ -84,12 +84,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        tvGreetingTitle = findViewById(R.id.tvGreetingTitle)
+        tvGreeting = findViewById(R.id.tvGreeting)
         tvStatus = findViewById(R.id.tvStatus)
-        tvResult = findViewById(R.id.tvResult)
         btnListen = findViewById(R.id.btnListen)
         btnMenu = findViewById(R.id.btnMenu)
-        ivBluetooth = findViewById(R.id.ivBluetooth)
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -102,7 +100,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         handleIncomingAlertIntent(intent, speakImmediately = false)
 
-        btnListen.setOnClickListener {
+        btnListen?.setOnClickListener {
             if (isListening) {
                 stopListeningSafely(resetStatus = true)
             } else {
@@ -120,7 +118,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 ContextCompat.getDrawable(this, android.R.drawable.sym_def_app_icon)
             }
             if (drawable != null) {
-                ivThiruAvatar.setImageDrawable(drawable)
+                ivThiruAvatar?.setImageDrawable(drawable)
             }
         } catch (_: Exception) {
         }
@@ -132,13 +130,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
-            ivBluetooth.alpha = if (isBtOn) 1.0f else 0.55f
+            ivBluetooth?.alpha = if (isBtOn) 1.0f else 0.55f
         } catch (_: Exception) {
-            ivBluetooth.alpha = 0.7f
+            ivBluetooth?.alpha = 0.7f
         }
     }
         private fun setupTopMenu() {
-        btnMenu.setOnClickListener { view ->
+        btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
                 popup.menu.add(0, 1, 0, "ಸ್ವಾಗತ ಹೇಳು (This is Thiru)")
@@ -148,7 +146,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     when (item.itemId) {
                         1 -> {
                             val greeting = "This is Thiru. How can I help you?"
-                            tvGreetingTitle.text = greeting
+                            tvGreeting?.text = greeting
                             updateState(
                                 status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
                                 result = greeting,
@@ -208,7 +206,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         } else if (!hasSpokenWelcome) {
             val greeting = "This is Thiru. How can I help you?"
-            tvGreetingTitle.text = greeting
+            tvGreeting?.text = greeting
             updateState(
                 status = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ",
                 result = greeting,
@@ -279,7 +277,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     val greeting = "This is Thiru. How can I help you?"
-                    tvGreetingTitle.text = greeting
+                    tvGreeting?.text = greeting
                     speakSafely(greeting)
                 }
             } catch (_: Exception) {
@@ -313,8 +311,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun setupSpeechRecognizerSafely() {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                tvStatus.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ"
-                btnListen.isEnabled = false
+                tvStatus?.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಲಭ್ಯವಿಲ್ಲ"
+                btnListen?.isEnabled = false
                 return
             }
 
@@ -326,13 +324,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = true
-                    btnListen.text = "ನಿಲ್ಲಿಸಿ"
-                    tvStatus.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ... ಮಾತನಾಡಿ"
+                    btnListen?.text = "ನಿಲ್ಲಿಸಿ"
+                    tvStatus?.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ... ಮಾತನಾಡಿ"
                 }
 
                 override fun onBeginningOfSpeech() {
                     if (isFinishing || isDestroyed) return
-                    tvStatus.text = "ಮಾತು ಕೇಳುತ್ತಿದೆ..."
+                    tvStatus?.text = "ಮಾತು ಕೇಳುತ್ತಿದೆ..."
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -342,15 +340,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen.text = "ಮಾತನಾಡಿ"
-                    tvStatus.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
+                    btnListen?.text = "ಮಾತನಾಡಿ"
+                    tvStatus?.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
                     releaseAudioFocusSafely()
                 }
 
                 override fun onError(error: Int) {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen.text = "ಮಾತನಾಡಿ"
+                    btnListen?.text = "ಮಾತನಾಡಿ"
                     releaseAudioFocusSafely()
 
                     val errorMsg = when (error) {
@@ -373,7 +371,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onResults(results: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen.text = "ಮಾತನಾಡಿ"
+                    btnListen?.text = "ಮಾತನಾಡಿ"
                     releaseAudioFocusSafely()
 
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -388,8 +386,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         return
                     }
 
-                    tvStatus.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
-                    tvResult.text = "ನೀವು: $userText\n\nತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
+                    tvStatus?.text = "ತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
+                    tvResult?.text = "ನೀವು: $userText\n\nತಿರು ಯೋಚಿಸುತ್ತಿದೆ..."
 
                     processUserQueryWithAiBrain(userText)
                 }
@@ -400,15 +398,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
                     if (!partial.isNullOrBlank()) {
-                        tvResult.text = "ಕೇಳಿಸುತ್ತಿರುವುದು: $partial"
+                        tvResult?.text = "ಕೇಳಿಸುತ್ತಿರುವುದು: $partial"
                     }
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         } catch (_: Exception) {
-            tvStatus.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ"
-            btnListen.isEnabled = false
+            tvStatus?.text = "ಸ್ಪೀಚ್ ಸೇವೆ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ"
+            btnListen?.isEnabled = false
         }
     }
 
@@ -432,14 +430,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
 
-            tvResult.text = ""
+            tvResult?.text = ""
             isListening = true
-            btnListen.text = "ನಿಲ್ಲಿಸಿ"
-            tvStatus.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ..."
+            btnListen?.text = "ನಿಲ್ಲಿಸಿ"
+            tvStatus?.text = "ತಿರು ಕೇಳಿಸಿಕೊಳ್ಳುತ್ತಿದೆ..."
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             isListening = false
-            btnListen.text = "ಮಾತನಾಡಿ"
+            btnListen?.text = "ಮಾತನಾಡಿ"
             releaseAudioFocusSafely()
             updateState(
                 status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
@@ -461,9 +459,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isListening = false
             releaseAudioFocusSafely()
             if (!isFinishing && !isDestroyed) {
-                btnListen.text = "ಮಾತನಾಡಿ"
+                btnListen?.text = "ಮಾತನಾಡಿ"
                 if (resetStatus) {
-                    tvStatus.text = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ"
+                    tvStatus?.text = "ತಿರು ಸಿದ್ಧವಾಗಿದೆ"
                 }
             }
         }
@@ -514,7 +512,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         if (isWakeOnly) {
             val greeting = "This is Thiru. How can I help you?"
-            tvGreetingTitle.text = greeting
+            tvGreeting?.text = greeting
             deliverReply(userText, greeting)
             return
         }
@@ -964,8 +962,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun updateState(status: String, result: String, speakText: String?) {
         if (isFinishing || isDestroyed) return
-        tvStatus.text = status
-        tvResult.text = result
+        tvStatus?.text = status
+        tvResult?.text = result
         if (!speakText.isNullOrBlank()) {
             speakSafely(speakText)
         }
