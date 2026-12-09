@@ -137,8 +137,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ivBluetooth.alpha = 0.7f
         }
     }
-
-    private fun setupTopMenu() {
+        private fun setupTopMenu() {
         btnMenu.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
@@ -217,7 +216,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             )
         }
     }
-        private fun requestNotificationPermissionIfNeeded() {
+
+    private fun requestNotificationPermissionIfNeeded() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -574,7 +574,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val formatted = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.2f", ans)
         return "ಉತ್ತರ $formatted."
     }
-        private fun processOwnThiruBrain(rawInput: String): String {
+
+    private fun processOwnThiruBrain(rawInput: String): String {
         val text = rawInput.lowercase(Locale.ROOT).trim()
 
         val wantsDelete = containsAny(text, listOf("delete", "remove", "clear", "ಅಳಿಸು", "ಡಿಲೀಟ್", "ತೆಗೆದುಹಾಕು", "ಕ್ಲಿಯರ್"))
@@ -634,7 +635,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             totalCount = cleanedItems.size
                         )
                     } else {
-                        null
+                         null
                     }
                     if (label != null) {
                         scheduledLabels.add("${idx + 1}. $cleanedNote ($label)")
@@ -747,7 +748,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 orderIndex == 2 -> "Third reminder: $reminderMessage"
                 else -> "Reminder ${orderIndex + 1}: $reminderMessage"
             }
-
             val intent = Intent(this, ReminderAlarmReceiver::class.java).apply {
                 putExtra(EXTRA_ALERT_MESSAGE, reminderMessage)
                 putExtra(EXTRA_SPOKEN_MESSAGE, spokenLabel)
@@ -807,7 +807,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
         }
     }
-       private fun findRelevantSavedNote(userQueryLower: String): String? {
+        private fun findRelevantSavedNote(userQueryLower: String): String? {
         val stopWords = setOf(
             "remind", "reminder", "reminders", "you", "should", "going", "am", "the",
             "for", "and", "can", "now", "tell", "something", "hey", "okay", "bro",
