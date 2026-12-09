@@ -468,8 +468,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-
-    private fun requestAudioFocusSafely() {
+        private fun requestAudioFocusSafely() {
         try {
             val manager = audioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -635,7 +634,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             totalCount = cleanedItems.size
                         )
                     } else {
-                         null
+                        null
                     }
                     if (label != null) {
                         scheduledLabels.add("${idx + 1}. $cleanedNote ($label)")
