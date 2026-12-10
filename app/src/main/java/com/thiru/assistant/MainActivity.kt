@@ -15,9 +15,11 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -25,6 +27,8 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -50,6 +54,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
 
+    private var avatarMediaPlayer: MediaPlayer? = null
+    private var avatarSurface: Surface? = null
+    private var isTextureReady = false
+    private var pendingVideoPlay = false
+
     private var isTtsReady = false
     private var isListening = false
     private var hasSpokenWelcome = false
@@ -59,6 +68,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var btnListen: Button? = null
     private var btnMenu: ImageButton? = null
     private var ivThiruAvatar: ImageView? = null
+    private var tvAvatarVideo: TextureView? = null
     private var mouthOverlayView: MouthGlowOverlayView? = null
 
     private val conversationHistory = mutableListOf<String>()
@@ -97,12 +107,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnListen = findViewById(R.id.btnListen)
         btnMenu = findViewById(R.id.btnMenu)
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
+        tvAvatarVideo = findViewById(R.id.tvAvatarVideo)
 
         tvGreeting?.text = "This is Thiru"
         tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
+        setupAvatarVideoTexture()
         setupTopMenu()
         createReminderNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
@@ -117,6 +129,99 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 checkPermissionAndListen()
             }
+        }
+    }
+
+    private fun setupAvatarVideoTexture() {
+        val textureView = tvAvatarVideo ?: return
+        textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                isTextureReady = true
+                avatarSurface = Surface(surface)
+                if (pendingVideoPlay) {
+                    startAvatarVideoLoop()
+                }
+            }
+
+            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
+
+            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+                isTextureReady = false
+                releaseAvatarMediaPlayer()
+                avatarSurface?.release()
+                avatarSurface = null
+                return true
+            }
+
+            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+        }
+    }
+
+    private fun startAvatarVideoLoop() {
+        pendingVideoPlay = true
+        val textureView = tvAvatarVideo ?: return
+        if (textureView.visibility != View.VISIBLE) {
+            textureView.visibility = View.VISIBLE
+        }
+        if (!isTextureReady || avatarSurface == null) return
+
+        try {
+            if (avatarMediaPlayer != null) {
+                if (avatarMediaPlayer?.isPlaying == false) {
+                    avatarMediaPlayer?.start()
+                }
+                return
+            }
+
+            val afd = assets.openFd("thiru_speaking.mp4")
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build()
+                )
+                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                afd.close()
+                setSurface(avatarSurface)
+                isLooping = true
+                setVolume(0f, 0f)
+                setOnPreparedListener { player ->
+                    if (!isFinishing && !isDestroyed && pendingVideoPlay) {
+                        player.start()
+                    }
+                }
+                setOnErrorListener { _, _, _ ->
+                    stopAvatarVideoLoop()
+                    true
+                }
+                prepareAsync()
+            }
+            avatarMediaPlayer = mp
+        } catch (_: Exception) {
+            stopAvatarVideoLoop()
+        }
+    }
+
+    private fun stopAvatarVideoLoop() {
+        pendingVideoPlay = false
+        releaseAvatarMediaPlayer()
+        try {
+            tvAvatarVideo?.visibility = View.GONE
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseAvatarMediaPlayer() {
+        try {
+            avatarMediaPlayer?.stop()
+        } catch (_: Exception) {
+        }
+        try {
+            avatarMediaPlayer?.release()
+        } catch (_: Exception) {
+        } finally {
+            avatarMediaPlayer = null
         }
     }
 
@@ -140,12 +245,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 }
+                val videoIndex = rootGroup.indexOfChild(tvAvatarVideo)
                 val avatarIndex = rootGroup.indexOfChild(ivThiruAvatar)
-                if (avatarIndex >= 0) {
-                    rootGroup.addView(overlay, avatarIndex + 1)
-                } else {
-                    rootGroup.addView(overlay, 0)
+                val insertIndex = when {
+                    videoIndex >= 0 -> videoIndex + 1
+                    avatarIndex >= 0 -> avatarIndex + 1
+                    else -> 0
                 }
+                rootGroup.addView(overlay, insertIndex)
                 mouthOverlayView = overlay
             }
         } catch (_: Exception) {
@@ -153,8 +260,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         refreshBluetoothIndicator()
     }
-
-    private fun refreshBluetoothIndicator() {
+        private fun refreshBluetoothIndicator() {
         try {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
@@ -164,7 +270,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-        private fun setupTopMenu() {
+
+    private fun setupTopMenu() {
         btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
@@ -188,7 +295,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             val spoken = if (notes.isEmpty()) {
                                 "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
                             } else {
-                                "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
+                                "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}.$n" }.joinToString(", ")
                             }
                             updateState(
                                 status = "ರಿಮೈಂಡರ್ (${notes.size})",
@@ -941,6 +1048,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun setSpeakingAnimationState(active: Boolean, isReminderAlert: Boolean) {
         mouthOverlayView?.setSpeakingMode(active, isReminderAlert)
+        if (active) {
+            startAvatarVideoLoop()
+        } else {
+            stopAvatarVideoLoop()
+        }
         try {
             if (active) {
                 ivThiruAvatar?.animate()
@@ -1064,6 +1176,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopListeningSafely(resetStatus = false)
+        stopAvatarVideoLoop()
+        avatarSurface?.release()
+        avatarSurface = null
         mouthOverlayView?.stopAnimations()
         try {
             speechRecognizer?.destroy()
