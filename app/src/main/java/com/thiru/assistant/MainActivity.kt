@@ -15,11 +15,9 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.graphics.SurfaceTexture
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
@@ -27,11 +25,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
-import android.view.Surface
-import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -46,6 +42,9 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
@@ -53,11 +52,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var textToSpeech: TextToSpeech? = null
     private var audioManager: AudioManager? = null
     private var audioFocusRequest: AudioFocusRequest? = null
-
-    private var avatarMediaPlayer: MediaPlayer? = null
-    private var avatarSurface: Surface? = null
-    private var isTextureReady = false
-    private var pendingVideoPlay = false
 
     private var isTtsReady = false
     private var isListening = false
@@ -68,7 +62,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var btnListen: Button? = null
     private var btnMenu: ImageButton? = null
     private var ivThiruAvatar: ImageView? = null
-    private var tvAvatarVideo: TextureView? = null
     private var mouthOverlayView: MouthGlowOverlayView? = null
 
     private val conversationHistory = mutableListOf<String>()
@@ -107,14 +100,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnListen = findViewById(R.id.btnListen)
         btnMenu = findViewById(R.id.btnMenu)
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
-        tvAvatarVideo = findViewById(R.id.tvAvatarVideo)
 
         tvGreeting?.text = "This is Thiru"
         tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
-        setupAvatarVideoTexture()
         setupTopMenu()
         createReminderNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
@@ -129,99 +120,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 checkPermissionAndListen()
             }
-        }
-    }
-
-    private fun setupAvatarVideoTexture() {
-        val textureView = tvAvatarVideo ?: return
-        textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                isTextureReady = true
-                avatarSurface = Surface(surface)
-                if (pendingVideoPlay) {
-                    startAvatarVideoLoop()
-                }
-            }
-
-            override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {}
-
-            override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-                isTextureReady = false
-                releaseAvatarMediaPlayer()
-                avatarSurface?.release()
-                avatarSurface = null
-                return true
-            }
-
-            override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
-        }
-    }
-
-    private fun startAvatarVideoLoop() {
-        pendingVideoPlay = true
-        val textureView = tvAvatarVideo ?: return
-        if (textureView.visibility != View.VISIBLE) {
-            textureView.visibility = View.VISIBLE
-        }
-        if (!isTextureReady || avatarSurface == null) return
-
-        try {
-            if (avatarMediaPlayer != null) {
-                if (avatarMediaPlayer?.isPlaying == false) {
-                    avatarMediaPlayer?.start()
-                }
-                return
-            }
-
-            val afd = assets.openFd("thiru_speaking.mp4")
-            val mp = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                        .build()
-                )
-                setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-                afd.close()
-                setSurface(avatarSurface)
-                isLooping = true
-                setVolume(0f, 0f)
-                setOnPreparedListener { player ->
-                    if (!isFinishing && !isDestroyed && pendingVideoPlay) {
-                        player.start()
-                    }
-                }
-                setOnErrorListener { _, _, _ ->
-                    stopAvatarVideoLoop()
-                    true
-                }
-                prepareAsync()
-            }
-            avatarMediaPlayer = mp
-        } catch (_: Exception) {
-            stopAvatarVideoLoop()
-        }
-    }
-
-    private fun stopAvatarVideoLoop() {
-        pendingVideoPlay = false
-        releaseAvatarMediaPlayer()
-        try {
-            tvAvatarVideo?.visibility = View.GONE
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun releaseAvatarMediaPlayer() {
-        try {
-            avatarMediaPlayer?.stop()
-        } catch (_: Exception) {
-        }
-        try {
-            avatarMediaPlayer?.release()
-        } catch (_: Exception) {
-        } finally {
-            avatarMediaPlayer = null
         }
     }
 
@@ -245,14 +143,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
                 }
-                val videoIndex = rootGroup.indexOfChild(tvAvatarVideo)
                 val avatarIndex = rootGroup.indexOfChild(ivThiruAvatar)
-                val insertIndex = when {
-                    videoIndex >= 0 -> videoIndex + 1
-                    avatarIndex >= 0 -> avatarIndex + 1
-                    else -> 0
+                if (avatarIndex >= 0) {
+                    rootGroup.addView(overlay, avatarIndex + 1)
+                } else {
+                    rootGroup.addView(overlay, 0)
                 }
-                rootGroup.addView(overlay, insertIndex)
                 mouthOverlayView = overlay
             }
         } catch (_: Exception) {
@@ -295,7 +191,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             val spoken = if (notes.isEmpty()) {
                                 "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
                             } else {
-                                "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}.$n" }.joinToString(", ")
+                                "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
                             }
                             updateState(
                                 status = "ರಿಮೈಂಡರ್ (${notes.size})",
@@ -1048,24 +944,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun setSpeakingAnimationState(active: Boolean, isReminderAlert: Boolean) {
         mouthOverlayView?.setSpeakingMode(active, isReminderAlert)
-        if (active) {
-            startAvatarVideoLoop()
-        } else {
-            stopAvatarVideoLoop()
-        }
         try {
             if (active) {
                 ivThiruAvatar?.animate()
-                    ?.scaleX(1.02f)
-                    ?.scaleY(1.02f)
-                    ?.setDuration(180)
+                    ?.scaleX(1.035f)
+                    ?.scaleY(1.035f)
+                    ?.rotation(1.2f)
+                    ?.setDuration(220)
                     ?.start()
             } else {
                 ivThiruAvatar?.animate()
                     ?.scaleX(1.0f)
                     ?.scaleY(1.0f)
+                    ?.rotation(0f)
                     ?.translationY(0f)
-                    ?.setDuration(200)
+                    ?.setDuration(220)
                     ?.start()
             }
         } catch (_: Exception) {
@@ -1176,9 +1069,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopListeningSafely(resetStatus = false)
-        stopAvatarVideoLoop()
-        avatarSurface?.release()
-        avatarSurface = null
         mouthOverlayView?.stopAnimations()
         try {
             speechRecognizer?.destroy()
@@ -1201,24 +1091,47 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private class MouthGlowOverlayView(context: Context) : View(context) {
         private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val jawLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3f
+            strokeWidth = 3.5f
+            strokeCap = Paint.Cap.ROUND
+        }
+        private val teethHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        private val ambientLightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
         }
 
         private var isSpeaking = false
         private var isListeningMode = false
         private var isReminderMode = false
-        private var pulseProgress = 0f
-        private var voiceEnergy = 0.25f
+        private var phase = 0f
+        private var voiceEnergy = 0.3f
 
-        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 650L
+        private val dotSeeds = listOf(
+            Triple(0.12f, 0.22f, 0.014f),
+            Triple(0.86f, 0.19f, 0.017f),
+            Triple(0.18f, 0.45f, 0.011f),
+            Triple(0.84f, 0.42f, 0.013f),
+            Triple(0.10f, 0.68f, 0.016f),
+            Triple(0.90f, 0.66f, 0.012f),
+            Triple(0.24f, 0.80f, 0.010f),
+            Triple(0.76f, 0.78f, 0.015f),
+            Triple(0.32f, 0.16f, 0.009f),
+            Triple(0.68f, 0.15f, 0.012f)
+        )
+
+        private val animator = ValueAnimator.ofFloat(0f, (2.0 * PI).toFloat()).apply {
+            duration = 1100L
             repeatCount = ValueAnimator.INFINITE
-            repeatMode = ValueAnimator.REVERSE
-            interpolator = AccelerateDecelerateInterpolator()
+            repeatMode = ValueAnimator.RESTART
+            interpolator = LinearInterpolator()
             addUpdateListener { anim ->
-                pulseProgress = anim.animatedValue as? Float ?: 0f
+                phase = anim.animatedValue as? Float ?: 0f
                 invalidate()
             }
         }
@@ -1248,8 +1161,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (animator.isRunning) {
                     animator.cancel()
                 }
-                pulseProgress = 0f
-                voiceEnergy = 0.25f
+                phase = 0f
+                voiceEnergy = 0.3f
                 invalidate()
             }
         }
@@ -1269,48 +1182,100 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            val mouthX = w * 0.5f
-            val mouthY = h * 0.54f
-            val amp = if (isSpeaking) (0.5f + pulseProgress * 0.5f) * (0.65f + voiceEnergy * 0.6f)
-            else (0.35f + pulseProgress * 0.45f)
-
-            val radiusX = (w * 0.11f) * (0.85f + amp * 0.35f)
-            val radiusY = (h * 0.024f) * (0.75f + amp * 0.65f)
-
-            val centerColor = if (isReminderMode) {
-                Color.argb((95 * amp).toInt().coerceIn(20, 120), 64, 196, 255)
+            // 3D background lighting sweep + floating 3D depth dots while speaking/listening
+            val lightX = w * (0.5f + 0.28f * cos(phase.toDouble()).toFloat())
+            val lightY = h * (0.36f + 0.14f * sin((phase * 0.8f).toDouble()).toFloat())
+            val lightRadius = maxOf(w, h) * 0.52f
+            val lightColor = if (isReminderMode) {
+                Color.argb(58, 64, 210, 255)
             } else {
-                Color.argb((80 * amp).toInt().coerceIn(18, 105), 30, 165, 255)
+                Color.argb(46, 45, 165, 255)
+            }
+            ambientLightPaint.shader = RadialGradient(
+                lightX,
+                lightY,
+                lightRadius,
+                intArrayOf(lightColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w, h, ambientLightPaint)
+
+            dotSeeds.forEachIndexed { index, seed ->
+                val depthShift = 0.65f + 0.55f * ((index % 3) / 2f)
+                val dx = w * seed.first + cos((phase + index * 0.7f).toDouble()).toFloat() * w * 0.025f * depthShift
+                val dy = h * seed.second + sin((phase * 1.2f + index).toDouble()).toFloat() * h * 0.022f * depthShift
+                val r = maxOf(w * seed.third * depthShift, 4f)
+                val alpha = (55 + 45 * sin((phase * 1.5f + index * 0.9f).toDouble())).toInt().coerceIn(25, 115)
+                dotPaint.color = Color.argb(alpha, 135, 220, 255)
+                canvas.drawCircle(dx, dy, r, dotPaint)
             }
 
+            // Syllable-like lip opening, teeth highlight & jaw-line contour motion
+            val syllableWave = kotlin.math.abs(sin((phase * 2.5f).toDouble())).toFloat()
+            val jawPulse = 0.55f + 0.45f * sin((phase * 1.5f).toDouble()).toFloat()
+            val amp = if (isSpeaking) {
+                (0.35f + syllableWave * 0.65f) * (0.65f + voiceEnergy * 0.65f)
+            } else {
+                0.28f + 0.25f * syllableWave
+            }
+
+            val jawOffsetY = if (isSpeaking) jawPulse * h * 0.008f * amp else 0f
+            val mouthX = w * 0.5f + cos((phase * 0.7f).toDouble()).toFloat() * w * 0.006f
+            val mouthY = h * 0.54f + jawOffsetY
+
+            val lipWidth = (w * 0.105f) * (0.88f + amp * 0.28f)
+            val lipHeight = (h * 0.016f) + (h * 0.024f) * amp
+
+            val glowCenter = if (isReminderMode) {
+                Color.argb((110 * amp).toInt().coerceIn(25, 135), 64, 210, 255)
+            } else {
+                Color.argb((90 * amp).toInt().coerceIn(20, 115), 35, 175, 255)
+            }
             glowPaint.shader = RadialGradient(
                 mouthX,
                 mouthY,
-                maxOf(radiusX, radiusY, 24f),
-                intArrayOf(centerColor, Color.TRANSPARENT),
+                maxOf(lipWidth, lipHeight, 28f),
+                intArrayOf(glowCenter, Color.TRANSPARENT),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawOval(
-                mouthX - radiusX,
-                mouthY - radiusY,
-                mouthX + radiusX,
-                mouthY + radiusY,
+                mouthX - lipWidth * 1.25f,
+                mouthY - lipHeight * 1.35f,
+                mouthX + lipWidth * 1.25f,
+                mouthY + lipHeight * 1.35f,
                 glowPaint
             )
 
-            ringPaint.color = Color.argb(
-                (65 * amp).toInt().coerceIn(15, 85),
-                120,
-                215,
+            // Subtle upper/lower lip & teeth reflection shimmer when jaw opens
+            if (isSpeaking && lipHeight > h * 0.018f) {
+                val teethAlpha = (65 * amp).toInt().coerceIn(15, 95)
+                teethHighlightPaint.color = Color.argb(teethAlpha, 235, 248, 255)
+                canvas.drawRoundRect(
+                    mouthX - lipWidth * 0.62f,
+                    mouthY - lipHeight * 0.35f,
+                    mouthX + lipWidth * 0.62f,
+                    mouthY + lipHeight * 0.25f,
+                    lipHeight * 0.3f,
+                    lipHeight * 0.3f,
+                    teethHighlightPaint
+                )
+            }
+
+            // Jaw-line & lip contour stroke
+            jawLinePaint.color = Color.argb(
+                (85 * amp).toInt().coerceIn(20, 110),
+                140,
+                225,
                 255
             )
             canvas.drawOval(
-                mouthX - radiusX * 1.15f,
-                mouthY - radiusY * 1.2f,
-                mouthX + radiusX * 1.15f,
-                mouthY + radiusY * 1.2f,
-                ringPaint
+                mouthX - lipWidth,
+                mouthY - lipHeight,
+                mouthX + lipWidth,
+                mouthY + lipHeight,
+                jawLinePaint
             )
         }
     }
@@ -1390,7 +1355,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (initStatus == TextToSpeech.SUCCESS) {
                         try {
                             applySmartLocale(ttsEngine, spokenText)
-                            ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                                   ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {}
 
                                 override fun onDone(utteranceId: String?) {
