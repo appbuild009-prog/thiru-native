@@ -1,6 +1,7 @@
 package com.thiru.assistant
 
 import android.Manifest
+import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,6 +10,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -19,6 +25,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -50,6 +59,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var btnListen: Button? = null
     private var btnMenu: ImageButton? = null
     private var ivThiruAvatar: ImageView? = null
+    private var mouthOverlayView: MouthGlowOverlayView? = null
 
     private val conversationHistory = mutableListOf<String>()
 
@@ -120,6 +130,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             if (drawable != null) {
                 ivThiruAvatar?.setImageDrawable(drawable)
+            }
+
+            val rootGroup = findViewById<ViewGroup>(R.id.mainLayout)
+            if (rootGroup != null && mouthOverlayView == null) {
+                val overlay = MouthGlowOverlayView(this).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+                val avatarIndex = rootGroup.indexOfChild(ivThiruAvatar)
+                if (avatarIndex >= 0) {
+                    rootGroup.addView(overlay, avatarIndex + 1)
+                } else {
+                    rootGroup.addView(overlay, 0)
+                }
+                mouthOverlayView = overlay
             }
         } catch (_: Exception) {
         }
@@ -206,6 +233,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 result = triggeredAlert,
                 speakText = if (speakImmediately) spoken else null
             )
+            if (!speakImmediately) {
+                setSpeakingAnimationState(active = true, isReminderAlert = true)
+            }
         } else if (!hasSpokenWelcome) {
             tvGreeting?.text = "This is Thiru"
             updateState(
@@ -247,11 +277,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 textToSpeech?.language = Locale("kn", "IN")
                 textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {}
+                    override fun onStart(utteranceId: String?) {
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                setSpeakingAnimationState(active = true, isReminderAlert = false)
+                            }
+                        }
+                    }
 
                     override fun onDone(utteranceId: String?) {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
+                                setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
                                 if (!isListening) {
                                     tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
@@ -264,6 +301,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     override fun onError(utteranceId: String?) {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
+                                setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
                             }
                         }
@@ -337,7 +375,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     tvStatus?.text = "ಮಾತನಾಡಿ..."
                 }
 
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    if (isFinishing || isDestroyed) return
+                    val level = ((rmsdB + 2f) / 10f).coerceIn(0.1f, 1.0f)
+                    mouthOverlayView?.setVoiceEnergy(level)
+                }
 
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
@@ -346,6 +388,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     isListening = false
                     btnListen?.text = "ಮಾತನಾಡಿ"
                     tvStatus?.text = "ಯೋಚಿಸುತ್ತಿದೆ..."
+                    mouthOverlayView?.setVoiceEnergy(0.2f)
                     releaseAudioFocusSafely()
                 }
 
@@ -353,6 +396,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (isFinishing || isDestroyed) return
                     isListening = false
                     btnListen?.text = "ಮಾತನಾಡಿ"
+                    setSpeakingAnimationState(active = false, isReminderAlert = false)
                     releaseAudioFocusSafely()
 
                     val errorMsg = when (error) {
@@ -382,6 +426,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val userText = matches?.firstOrNull()?.trim().orEmpty()
 
                     if (userText.isEmpty()) {
+                        setSpeakingAnimationState(active = false, isReminderAlert = false)
                         updateState(
                             status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                             result = "",
@@ -429,10 +474,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isListening = true
             btnListen?.text = "ನಿಲ್ಲಿಸಿ"
             tvStatus?.text = "ಕೇಳುತ್ತಿದೆ..."
+            mouthOverlayView?.setListeningMode(true)
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             isListening = false
             btnListen?.text = "ಮಾತನಾಡಿ"
+            setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
             updateState(
                 status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
@@ -452,6 +499,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         } finally {
             isListening = false
+            mouthOverlayView?.setListeningMode(false)
             releaseAudioFocusSafely()
             if (!isFinishing && !isDestroyed) {
                 btnListen?.text = "ಮಾತನಾಡಿ"
@@ -891,6 +939,27 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
     }
 
+    private fun setSpeakingAnimationState(active: Boolean, isReminderAlert: Boolean) {
+        mouthOverlayView?.setSpeakingMode(active, isReminderAlert)
+        try {
+            if (active) {
+                ivThiruAvatar?.animate()
+                    ?.scaleX(1.02f)
+                    ?.scaleY(1.02f)
+                    ?.setDuration(180)
+                    ?.start()
+            } else {
+                ivThiruAvatar?.animate()
+                    ?.scaleX(1.0f)
+                    ?.scaleY(1.0f)
+                    ?.translationY(0f)
+                    ?.setDuration(200)
+                    ?.start()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun saveOwnMemoryNote(entry: String) {
         val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
         val existing = loadOwnMemoryNotes().toMutableList()
@@ -970,6 +1039,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
         } catch (_: Exception) {
+            setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
         }
     }
@@ -981,17 +1051,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
         } finally {
+            setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
         }
     }
 
     override fun onPause() {
         stopListeningSafely(resetStatus = false)
+        stopSpeakingSafely()
         super.onPause()
     }
 
     override fun onDestroy() {
         stopListeningSafely(resetStatus = false)
+        mouthOverlayView?.stopAnimations()
         try {
             speechRecognizer?.destroy()
         } catch (_: Exception) {
@@ -1009,6 +1082,122 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         super.onDestroy()
+    }
+
+    private class MouthGlowOverlayView(context: Context) : View(context) {
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+
+        private var isSpeaking = false
+        private var isListeningMode = false
+        private var isReminderMode = false
+        private var pulseProgress = 0f
+        private var voiceEnergy = 0.25f
+
+        private val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 650L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator()
+            addUpdateListener { anim ->
+                pulseProgress = anim.animatedValue as? Float ?: 0f
+                invalidate()
+            }
+        }
+
+        fun setSpeakingMode(active: Boolean, isReminder: Boolean) {
+            isSpeaking = active
+            isReminderMode = isReminder
+            updateAnimatorState()
+        }
+
+        fun setListeningMode(active: Boolean) {
+            isListeningMode = active
+            updateAnimatorState()
+        }
+
+        fun setVoiceEnergy(level: Float) {
+            voiceEnergy = level.coerceIn(0.1f, 1.0f)
+            invalidate()
+        }
+
+        private fun updateAnimatorState() {
+            if (isSpeaking || isListeningMode) {
+                if (!animator.isRunning) {
+                    animator.start()
+                }
+            } else {
+                if (animator.isRunning) {
+                    animator.cancel()
+                }
+                pulseProgress = 0f
+                voiceEnergy = 0.25f
+                invalidate()
+            }
+        }
+
+        fun stopAnimations() {
+            try {
+                animator.cancel()
+            } catch (_: Exception) {
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (!isSpeaking && !isListeningMode) return
+
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+
+            val mouthX = w * 0.5f
+            val mouthY = h * 0.54f
+            val amp = if (isSpeaking) (0.5f + pulseProgress * 0.5f) * (0.65f + voiceEnergy * 0.6f)
+            else (0.35f + pulseProgress * 0.45f)
+
+            val radiusX = (w * 0.11f) * (0.85f + amp * 0.35f)
+            val radiusY = (h * 0.024f) * (0.75f + amp * 0.65f)
+
+            val centerColor = if (isReminderMode) {
+                Color.argb((95 * amp).toInt().coerceIn(20, 120), 64, 196, 255)
+            } else {
+                Color.argb((80 * amp).toInt().coerceIn(18, 105), 30, 165, 255)
+            }
+
+            glowPaint.shader = RadialGradient(
+                mouthX,
+                mouthY,
+                maxOf(radiusX, radiusY, 24f),
+                intArrayOf(centerColor, Color.TRANSPARENT),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawOval(
+                mouthX - radiusX,
+                mouthY - radiusY,
+                mouthX + radiusX,
+                mouthY + radiusY,
+                glowPaint
+            )
+
+            ringPaint.color = Color.argb(
+                (65 * amp).toInt().coerceIn(15, 85),
+                120,
+                215,
+                255
+            )
+            canvas.drawOval(
+                mouthX - radiusX * 1.15f,
+                mouthY - radiusY * 1.2f,
+                mouthX + radiusX * 1.15f,
+                mouthY + radiusY * 1.2f,
+                ringPaint
+            )
+        }
     }
 
     class ReminderAlarmReceiver : BroadcastReceiver() {
