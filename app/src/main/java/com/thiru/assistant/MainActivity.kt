@@ -18,8 +18,10 @@ import android.graphics.Shader
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -54,6 +56,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var isTtsReady = false
     private var isListening = false
     private var hasSpokenWelcome = false
+    private var preferredLanguageTag: String = "kn-IN"
 
     private var tvGreeting: TextView? = null
     private var tvStatus: TextView? = null
@@ -95,6 +98,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
         setContentView(R.layout.activity_main)
+
+        preferredLanguageTag = loadPreferredLanguage()
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvStatus = findViewById(R.id.tvStatus)
@@ -173,10 +178,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
+                val langLabel = if (preferredLanguageTag == "kn-IN") {
+                    "Language: ಕನ್ನಡ (Switch to English)"
+                } else {
+                    "Language: English (Switch to ಕನ್ನಡ)"
+                }
                 popup.menu.add(0, 1, 0, "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
-                popup.menu.add(0, 2, 1, "ಸ್ವಾಗತ ಹೇಳು (This is Thiru)")
-                popup.menu.add(0, 3, 2, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
-                popup.menu.add(0, 4, 3, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                popup.menu.add(0, 2, 1, langLabel)
+                popup.menu.add(0, 3, 2, "Permissions & App Settings")
+                popup.menu.add(0, 4, 3, "Settings: ಸ್ವಾಗತ ಧ್ವನಿ")
+                popup.menu.add(0, 5, 4, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
+                popup.menu.add(0, 6, 5, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
@@ -185,6 +197,27 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             true
                         }
                         2 -> {
+                            preferredLanguageTag = if (preferredLanguageTag == "kn-IN") "en-IN" else "kn-IN"
+                            savePreferredLanguage(preferredLanguageTag)
+                            val msg = if (preferredLanguageTag == "kn-IN") {
+                                "ಭಾಷೆ ಕನ್ನಡಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+                            } else {
+                                "Language switched to English."
+                            }
+                            updateState(status = msg, result = msg, speakText = msg)
+                            true
+                        }
+                        3 -> {
+                            try {
+                                val settingsIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.fromParts("package", packageName, null)
+                                }
+                                startActivity(settingsIntent)
+                            } catch (_: Exception) {
+                            }
+                            true
+                        }
+                        4 -> {
                             val greeting = "This is Thiru. How can I help you?"
                             tvGreeting?.text = greeting
                             updateState(
@@ -194,7 +227,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             )
                             true
                         }
-                        3 -> {
+                        5 -> {
                             val notes = loadOwnMemoryNotes()
                             val spoken = if (notes.isEmpty()) {
                                 "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
@@ -208,7 +241,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             )
                             true
                         }
-                        4 -> {
+                        6 -> {
                             clearAllMemoryNotes()
                             updateState(
                                 status = "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
@@ -471,7 +504,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("kn", "IN"))
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
@@ -946,9 +979,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (active) {
                 ivThiruAvatar?.animate()
-                    ?.scaleX(1.025f)
-                    ?.scaleY(1.025f)
-                    ?.rotation(0.6f)
+                    ?.scaleX(1.035f)
+                    ?.scaleY(1.035f)
+                    ?.rotation(0.8f)
+                    ?.translationY(-4f)
                     ?.setDuration(220)
                     ?.start()
             } else {
@@ -962,6 +996,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
         }
+    }
+
+    private fun savePreferredLanguage(tag: String) {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        prefs.edit().putString("preferred_language", tag).apply()
+    }
+
+    private fun loadPreferredLanguage(): String {
+        val prefs = getSharedPreferences("thiru_own_brain_prefs", Context.MODE_PRIVATE)
+        return prefs.getString("preferred_language", "kn-IN").orEmpty().ifBlank { "kn-IN" }
     }
 
     private fun saveOwnMemoryNote(entry: String) {
@@ -1103,20 +1147,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private var voiceEnergy = 0.3f
 
         private val dotSeeds = listOf(
-            Triple(0.12f, 0.22f, 0.013f),
-            Triple(0.86f, 0.19f, 0.016f),
-            Triple(0.18f, 0.45f, 0.010f),
-            Triple(0.84f, 0.42f, 0.012f),
-            Triple(0.10f, 0.68f, 0.015f),
-            Triple(0.90f, 0.66f, 0.011f),
+            Triple(0.14f, 0.28f, 0.013f),
+            Triple(0.85f, 0.25f, 0.016f),
+            Triple(0.18f, 0.48f, 0.010f),
+            Triple(0.84f, 0.45f, 0.012f),
+            Triple(0.12f, 0.68f, 0.015f),
+            Triple(0.88f, 0.66f, 0.011f),
             Triple(0.24f, 0.80f, 0.009f),
             Triple(0.76f, 0.78f, 0.014f),
-            Triple(0.32f, 0.16f, 0.008f),
-            Triple(0.68f, 0.15f, 0.011f)
+            Triple(0.32f, 0.24f, 0.008f),
+            Triple(0.68f, 0.23f, 0.011f)
         )
 
         private val animator = ValueAnimator.ofFloat(0f, (2.0 * Math.PI).toFloat()).apply {
-            duration = 1200L
+            duration = 950L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             interpolator = LinearInterpolator()
@@ -1172,14 +1216,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            val energyBoost = if (isSpeaking) (0.75f + voiceEnergy * 0.5f) else 0.65f
-            val lightX = w * (0.5f + 0.26f * cos(phase.toDouble()).toFloat())
-            val lightY = h * (0.35f + 0.14f * sin((phase * 0.8f).toDouble()).toFloat())
-            val lightRadius = maxOf(w, h) * 0.55f
+            val energyBoost = if (isSpeaking) (0.85f + voiceEnergy * 0.65f) else 0.7f
+            val lightX = w * (0.5f + 0.28f * cos(phase.toDouble()).toFloat())
+            val lightY = h * (0.44f + 0.14f * sin((phase * 1.1f).toDouble()).toFloat())
+            val lightRadius = maxOf(w, h) * 0.58f
             val lightAlpha = if (isReminderMode) {
-                (62 * energyBoost).toInt().coerceIn(25, 95)
+                (72 * energyBoost).toInt().coerceIn(30, 110)
             } else {
-                (48 * energyBoost).toInt().coerceIn(20, 80)
+                (58 * energyBoost).toInt().coerceIn(25, 95)
             }
             val lightColor = if (isReminderMode) {
                 Color.argb(lightAlpha, 64, 210, 255)
@@ -1197,13 +1241,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             canvas.drawRect(0f, 0f, w, h, ambientLightPaint)
 
             dotSeeds.forEachIndexed { index, seed ->
-                val depthShift = 0.65f + 0.55f * ((index % 3) / 2f)
-                val dx = w * seed.first + cos((phase + index * 0.7f).toDouble()).toFloat() * w * 0.025f * depthShift
-                val dy = h * seed.second + sin((phase * 1.2f + index).toDouble()).toFloat() * h * 0.022f * depthShift
+                val depthShift = 0.65f + 0.6f * ((index % 3) / 2f)
+                val dx = w * seed.first + cos((phase + index * 0.7f).toDouble()).toFloat() * w * 0.03f * depthShift
+                val dy = h * seed.second + sin((phase * 1.3f + index).toDouble()).toFloat() * h * 0.025f * depthShift
                 val r = maxOf(w * seed.third * depthShift, 4f)
-                val alpha = ((55 + 45 * sin((phase * 1.5f + index * 0.9f).toDouble())) * energyBoost)
+                val alpha = ((65 + 50 * sin((phase * 1.6f + index * 0.9f).toDouble())) * energyBoost)
                     .toInt()
-                    .coerceIn(25, 120)
+                    .coerceIn(30, 135)
                 dotPaint.color = Color.argb(alpha, 135, 220, 255)
                 canvas.drawCircle(dx, dy, r, dotPaint)
             }
