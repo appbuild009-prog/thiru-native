@@ -100,7 +100,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnMenu = findViewById(R.id.btnMenu)
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
 
-        tvGreeting?.text = "This is Thiru"
+        tvGreeting?.text = "This is Thiru. How can I help you?"
         tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -177,7 +177,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     when (item.itemId) {
                         1 -> {
                             val greeting = "This is Thiru. How can I help you?"
-                            tvGreeting?.text = "This is Thiru"
+                            tvGreeting?.text = greeting
                             updateState(
                                 status = "ಸಿದ್ಧವಾಗಿದೆ",
                                 result = greeting,
@@ -239,7 +239,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setSpeakingAnimationState(active = true, isReminderAlert = true)
             }
         } else if (!hasSpokenWelcome) {
-            tvGreeting?.text = "This is Thiru"
+            tvGreeting?.text = "This is Thiru. How can I help you?"
             updateState(
                 status = "ಸಿದ್ಧವಾಗಿದೆ",
                 result = "",
@@ -321,7 +321,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     val greeting = "This is Thiru. How can I help you?"
-                    tvGreeting?.text = "This is Thiru"
+                    tvGreeting?.text = greeting
                     speakSafely(greeting)
                 }
             } catch (_: Exception) {
@@ -557,7 +557,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         if (isWakeOnly) {
             val greeting = "This is Thiru. How can I help you?"
-            tvGreeting?.text = "This is Thiru"
+            tvGreeting?.text = greeting
             deliverReply(userText, greeting)
             return
         }
@@ -946,9 +946,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (active) {
                 ivThiruAvatar?.animate()
-                    ?.scaleX(1.03f)
-                    ?.scaleY(1.03f)
-                    ?.rotation(0.8f)
+                    ?.scaleX(1.025f)
+                    ?.scaleY(1.025f)
+                    ?.rotation(0.6f)
                     ?.setDuration(220)
                     ?.start()
             } else {
@@ -1352,7 +1352,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val manager =
-                        context                            .getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                             ?: return
                     val channel = NotificationChannel(
                         REMINDER_CHANNEL_ID,
@@ -1368,3 +1368,4 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 }
+               
