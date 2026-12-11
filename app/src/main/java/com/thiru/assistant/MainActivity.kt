@@ -42,7 +42,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -947,9 +946,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (active) {
                 ivThiruAvatar?.animate()
-                    ?.scaleX(1.035f)
-                    ?.scaleY(1.035f)
-                    ?.rotation(1.2f)
+                    ?.scaleX(1.03f)
+                    ?.scaleY(1.03f)
+                    ?.rotation(0.8f)
                     ?.setDuration(220)
                     ?.start()
             } else {
@@ -1090,15 +1089,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private class MouthGlowOverlayView(context: Context) : View(context) {
-        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val jawLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.5f
-            strokeCap = Paint.Cap.ROUND
-        }
-        private val teethHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
@@ -1113,20 +1103,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private var voiceEnergy = 0.3f
 
         private val dotSeeds = listOf(
-            Triple(0.12f, 0.22f, 0.014f),
-            Triple(0.86f, 0.19f, 0.017f),
-            Triple(0.18f, 0.45f, 0.011f),
-            Triple(0.84f, 0.42f, 0.013f),
-            Triple(0.10f, 0.68f, 0.016f),
-            Triple(0.90f, 0.66f, 0.012f),
-            Triple(0.24f, 0.80f, 0.010f),
-            Triple(0.76f, 0.78f, 0.015f),
-            Triple(0.32f, 0.16f, 0.009f),
-            Triple(0.68f, 0.15f, 0.012f)
+            Triple(0.12f, 0.22f, 0.013f),
+            Triple(0.86f, 0.19f, 0.016f),
+            Triple(0.18f, 0.45f, 0.010f),
+            Triple(0.84f, 0.42f, 0.012f),
+            Triple(0.10f, 0.68f, 0.015f),
+            Triple(0.90f, 0.66f, 0.011f),
+            Triple(0.24f, 0.80f, 0.009f),
+            Triple(0.76f, 0.78f, 0.014f),
+            Triple(0.32f, 0.16f, 0.008f),
+            Triple(0.68f, 0.15f, 0.011f)
         )
 
-        private val animator = ValueAnimator.ofFloat(0f, (2.0 * PI).toFloat()).apply {
-            duration = 1100L
+        private val animator = ValueAnimator.ofFloat(0f, (2.0 * Math.PI).toFloat()).apply {
+            duration = 1200L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             interpolator = LinearInterpolator()
@@ -1182,14 +1172,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            // 3D background lighting sweep + floating 3D depth dots while speaking/listening
-            val lightX = w * (0.5f + 0.28f * cos(phase.toDouble()).toFloat())
-            val lightY = h * (0.36f + 0.14f * sin((phase * 0.8f).toDouble()).toFloat())
-            val lightRadius = maxOf(w, h) * 0.52f
-            val lightColor = if (isReminderMode) {
-                Color.argb(58, 64, 210, 255)
+            val energyBoost = if (isSpeaking) (0.75f + voiceEnergy * 0.5f) else 0.65f
+            val lightX = w * (0.5f + 0.26f * cos(phase.toDouble()).toFloat())
+            val lightY = h * (0.35f + 0.14f * sin((phase * 0.8f).toDouble()).toFloat())
+            val lightRadius = maxOf(w, h) * 0.55f
+            val lightAlpha = if (isReminderMode) {
+                (62 * energyBoost).toInt().coerceIn(25, 95)
             } else {
-                Color.argb(46, 45, 165, 255)
+                (48 * energyBoost).toInt().coerceIn(20, 80)
+            }
+            val lightColor = if (isReminderMode) {
+                Color.argb(lightAlpha, 64, 210, 255)
+            } else {
+                Color.argb(lightAlpha, 45, 165, 255)
             }
             ambientLightPaint.shader = RadialGradient(
                 lightX,
@@ -1206,77 +1201,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val dx = w * seed.first + cos((phase + index * 0.7f).toDouble()).toFloat() * w * 0.025f * depthShift
                 val dy = h * seed.second + sin((phase * 1.2f + index).toDouble()).toFloat() * h * 0.022f * depthShift
                 val r = maxOf(w * seed.third * depthShift, 4f)
-                val alpha = (55 + 45 * sin((phase * 1.5f + index * 0.9f).toDouble())).toInt().coerceIn(25, 115)
+                val alpha = ((55 + 45 * sin((phase * 1.5f + index * 0.9f).toDouble())) * energyBoost)
+                    .toInt()
+                    .coerceIn(25, 120)
                 dotPaint.color = Color.argb(alpha, 135, 220, 255)
                 canvas.drawCircle(dx, dy, r, dotPaint)
             }
-
-            // Syllable-like lip opening, teeth highlight & jaw-line contour motion
-            val syllableWave = kotlin.math.abs(sin((phase * 2.5f).toDouble())).toFloat()
-            val jawPulse = 0.55f + 0.45f * sin((phase * 1.5f).toDouble()).toFloat()
-            val amp = if (isSpeaking) {
-                (0.35f + syllableWave * 0.65f) * (0.65f + voiceEnergy * 0.65f)
-            } else {
-                0.28f + 0.25f * syllableWave
-            }
-
-            val jawOffsetY = if (isSpeaking) jawPulse * h * 0.008f * amp else 0f
-            val mouthX = w * 0.5f + cos((phase * 0.7f).toDouble()).toFloat() * w * 0.006f
-            val mouthY = h * 0.54f + jawOffsetY
-
-            val lipWidth = (w * 0.105f) * (0.88f + amp * 0.28f)
-            val lipHeight = (h * 0.016f) + (h * 0.024f) * amp
-
-            val glowCenter = if (isReminderMode) {
-                Color.argb((110 * amp).toInt().coerceIn(25, 135), 64, 210, 255)
-            } else {
-                Color.argb((90 * amp).toInt().coerceIn(20, 115), 35, 175, 255)
-            }
-            glowPaint.shader = RadialGradient(
-                mouthX,
-                mouthY,
-                maxOf(lipWidth, lipHeight, 28f),
-                intArrayOf(glowCenter, Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawOval(
-                mouthX - lipWidth * 1.25f,
-                mouthY - lipHeight * 1.35f,
-                mouthX + lipWidth * 1.25f,
-                mouthY + lipHeight * 1.35f,
-                glowPaint
-            )
-
-            // Subtle upper/lower lip & teeth reflection shimmer when jaw opens
-            if (isSpeaking && lipHeight > h * 0.018f) {
-                val teethAlpha = (65 * amp).toInt().coerceIn(15, 95)
-                teethHighlightPaint.color = Color.argb(teethAlpha, 235, 248, 255)
-                canvas.drawRoundRect(
-                    mouthX - lipWidth * 0.62f,
-                    mouthY - lipHeight * 0.35f,
-                    mouthX + lipWidth * 0.62f,
-                    mouthY + lipHeight * 0.25f,
-                    lipHeight * 0.3f,
-                    lipHeight * 0.3f,
-                    teethHighlightPaint
-                )
-            }
-
-            // Jaw-line & lip contour stroke
-            jawLinePaint.color = Color.argb(
-                (85 * amp).toInt().coerceIn(20, 110),
-                140,
-                225,
-                255
-            )
-            canvas.drawOval(
-                mouthX - lipWidth,
-                mouthY - lipHeight,
-                mouthX + lipWidth,
-                mouthY + lipHeight,
-                jawLinePaint
-            )
         }
     }
 
@@ -1355,7 +1285,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (initStatus == TextToSpeech.SUCCESS) {
                         try {
                             applySmartLocale(ttsEngine, spokenText)
-                                                   ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {}
 
                                 override fun onDone(utteranceId: String?) {
@@ -1422,7 +1352,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     val manager =
-                        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        context                            .getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                             ?: return
                     val channel = NotificationChannel(
                         REMINDER_CHANNEL_ID,
