@@ -28,7 +28,6 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
-import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
@@ -58,7 +57,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var tvGreeting: TextView? = null
     private var tvStatus: TextView? = null
-    private var btnListen: Button? = null
     private var btnMenu: ImageButton? = null
     private var ivThiruAvatar: ImageView? = null
     private var mouthOverlayView: MouthGlowOverlayView? = null
@@ -96,7 +94,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         tvGreeting = findViewById(R.id.tvGreeting)
         tvStatus = findViewById(R.id.tvStatus)
-        btnListen = findViewById(R.id.btnListen)
         btnMenu = findViewById(R.id.btnMenu)
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
 
@@ -113,7 +110,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         handleIncomingAlertIntent(intent, speakImmediately = false)
 
-        btnListen?.setOnClickListener {
+        ivThiruAvatar?.setOnClickListener {
             if (isListening) {
                 stopListeningSafely(resetStatus = true)
             } else {
@@ -141,6 +138,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
+                    isClickable = false
+                    isFocusable = false
                 }
                 val avatarIndex = rootGroup.indexOfChild(ivThiruAvatar)
                 if (avatarIndex >= 0) {
@@ -155,7 +154,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         refreshBluetoothIndicator()
     }
-        private fun refreshBluetoothIndicator() {
+
+    private fun refreshBluetoothIndicator() {
         try {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
@@ -165,17 +165,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-
-    private fun setupTopMenu() {
+        private fun setupTopMenu() {
         btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
-                popup.menu.add(0, 1, 0, "ಸ್ವಾಗತ ಹೇಳು (This is Thiru)")
-                popup.menu.add(0, 2, 1, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
-                popup.menu.add(0, 3, 2, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                popup.menu.add(0, 1, 0, "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
+                popup.menu.add(0, 2, 1, "ಸ್ವಾಗತ ಹೇಳು (This is Thiru)")
+                popup.menu.add(0, 3, 2, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
+                popup.menu.add(0, 4, 3, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
+                            if (isListening) stopListeningSafely(resetStatus = true)
+                            else checkPermissionAndListen()
+                            true
+                        }
+                        2 -> {
                             val greeting = "This is Thiru. How can I help you?"
                             tvGreeting?.text = greeting
                             updateState(
@@ -185,7 +190,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             )
                             true
                         }
-                        2 -> {
+                        3 -> {
                             val notes = loadOwnMemoryNotes()
                             val spoken = if (notes.isEmpty()) {
                                 "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
@@ -199,7 +204,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             )
                             true
                         }
-                        3 -> {
+                        4 -> {
                             clearAllMemoryNotes()
                             updateState(
                                 status = "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
@@ -356,7 +361,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
                 tvStatus?.text = "ಲಭ್ಯವಿಲ್ಲ"
-                btnListen?.isEnabled = false
                 return
             }
 
@@ -368,7 +372,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = true
-                    btnListen?.text = "ನಿಲ್ಲಿಸಿ"
                     tvStatus?.text = "ಕೇಳುತ್ತಿದೆ..."
                 }
 
@@ -388,7 +391,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen?.text = "ಮಾತನಾಡಿ"
                     tvStatus?.text = "ಯೋಚಿಸುತ್ತಿದೆ..."
                     mouthOverlayView?.setVoiceEnergy(0.2f)
                     releaseAudioFocusSafely()
@@ -397,7 +399,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onError(error: Int) {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen?.text = "ಮಾತನಾಡಿ"
                     setSpeakingAnimationState(active = false, isReminderAlert = false)
                     releaseAudioFocusSafely()
 
@@ -421,7 +422,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onResults(results: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    btnListen?.text = "ಮಾತನಾಡಿ"
                     releaseAudioFocusSafely()
 
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
@@ -449,7 +449,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             })
         } catch (_: Exception) {
             tvStatus?.text = "ಲಭ್ಯವಿಲ್ಲ"
-            btnListen?.isEnabled = false
         }
     }
 
@@ -474,13 +473,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             isListening = true
-            btnListen?.text = "ನಿಲ್ಲಿಸಿ"
             tvStatus?.text = "ಕೇಳುತ್ತಿದೆ..."
             mouthOverlayView?.setListeningMode(true)
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             isListening = false
-            btnListen?.text = "ಮಾತನಾಡಿ"
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
             updateState(
@@ -504,7 +501,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             mouthOverlayView?.setListeningMode(false)
             releaseAudioFocusSafely()
             if (!isFinishing && !isDestroyed) {
-                btnListen?.text = "ಮಾತನಾಡಿ"
                 if (resetStatus) {
                     tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
                 }
@@ -553,7 +549,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun processUserQueryWithAiBrain(userText: String) {
         val normalizedLower = userText.lowercase(Locale.ROOT).trim()
         val isWakeOnly = normalizedLower in setOf(
-            "hey thiru", "hi thiru", "hello thiru", "thiru", "ಹೇ ತಿರು", "ತಿರು"
+            "hey thiru", "hey hi thiru", "hi hey thiru", "hi thiru",
+            "hello thiru", "thiru", "ಹೇ ತಿರು", "ಹೇ ಹಾಯ್ ತಿರು", "ತಿರು"
         )
         if (isWakeOnly) {
             val greeting = "This is Thiru. How can I help you?"
@@ -706,8 +703,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
-
-    private fun splitMultipleReminderItems(rawInput: String): List<String> {
+        private fun splitMultipleReminderItems(rawInput: String): List<String> {
         val splitRegex = Regex(
             """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
         )
@@ -849,7 +845,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (ch.isLowerCase()) ch.titlecase(Locale.getDefault()) else ch.toString()
         }
     }
-        private fun findRelevantSavedNote(userQueryLower: String): String? {
+
+    private fun findRelevantSavedNote(userQueryLower: String): String? {
         val stopWords = setOf(
             "remind", "reminder", "reminders", "you", "should", "going", "am", "the",
             "for", "and", "can", "now", "tell", "something", "hey", "okay", "bro",
@@ -895,7 +892,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun checkBuiltInKnowledge(text: String): String? {
         return when {
-            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hello", "namaskara", "hey thiru")) ->
+            containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hello", "namaskara", "hey thiru", "hey hi thiru", "hi hey thiru")) ->
                 "This is Thiru. How can I help you?"
 
             containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
@@ -931,8 +928,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             else -> null
         }
     }
-
-    private fun deliverReply(userText: String, reply: String) {
+        private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
             status = "ಮಾತನಾಡುತ್ತಿದೆ...",
@@ -1368,4 +1364,3 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 }
-               
