@@ -6,6 +6,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#020814"
+    android:fitsSystemWindows="false"
     android:padding="0dp">
 
     <ImageView
@@ -22,22 +23,23 @@
 
     <TextView
         android:id="@+id/tvGreeting"
-        android:layout_width="0dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="18dp"
-        android:layout_marginTop="24dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginTop="46dp"
         android:ellipsize="end"
+        android:gravity="center"
         android:maxLines="2"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:shadowColor="#000000"
         android:shadowDx="0"
         android:shadowDy="1"
         android:shadowRadius="6"
         android:text="This is Thiru. How can I help you?"
-        android:textColor="#99D6F2"
-        android:textSize="13sp"
+        android:textColor="#96D4F2"
+        android:textSize="12sp"
         android:textStyle="normal"
-        app:layout_constraintEnd_toStartOf="@+id/btnMenu"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -45,7 +47,7 @@
         android:id="@+id/btnMenu"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="40dp"
         android:layout_marginEnd="10dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Menu"
