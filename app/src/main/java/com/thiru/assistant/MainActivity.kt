@@ -90,6 +90,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        try {
+            supportActionBar?.hide()
+        } catch (_: Exception) {
+        }
         setContentView(R.layout.activity_main)
 
         tvGreeting = findViewById(R.id.tvGreeting)
