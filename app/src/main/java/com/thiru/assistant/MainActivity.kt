@@ -79,10 +79,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (isGranted) {
             startListeningSafely()
         } else {
+            val msg = if (preferredLanguageTag == "en-IN") {
+                "Please allow microphone permission in settings."
+            } else {
+                "ಧ್ವನಿ ಕೇಳಿಸಿಕೊಳ್ಳಲು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
+            }
             updateState(
-                status = "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಬೇಕು",
-                result = "ಧ್ವನಿ ಕೇಳಿಸಿಕೊಳ್ಳಲು ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ.",
-                speakText = "ದಯವಿಟ್ಟು ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
+                status = if (preferredLanguageTag == "en-IN") "Mic permission needed" else "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ಬೇಕು",
+                result = msg,
+                speakText = msg
             )
         }
     }
@@ -107,7 +112,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
 
         tvGreeting?.text = "This is Thiru. How can I help you?"
-        tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
+        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ"
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
@@ -169,7 +174,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
             if (isBtOn && !isListening) {
-                tvStatus?.text = "Bluetooth ಸಕ್ರಿಯ"
+                tvStatus?.text = if (preferredLanguageTag == "en-IN") "Bluetooth Active" else "Bluetooth ಸಕ್ರಿಯ"
             }
         } catch (_: Exception) {
         }
@@ -178,17 +183,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
-                val langLabel = if (preferredLanguageTag == "kn-IN") {
-                    "Language: ಕನ್ನಡ (Switch to English)"
-                } else {
-                    "Language: English (Switch to ಕನ್ನಡ)"
-                }
-                popup.menu.add(0, 1, 0, "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
-                popup.menu.add(0, 2, 1, langLabel)
-                popup.menu.add(0, 3, 2, "Permissions & App Settings")
-                popup.menu.add(0, 4, 3, "Settings: ಸ್ವಾಗತ ಧ್ವನಿ")
-                popup.menu.add(0, 5, 4, "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
-                popup.menu.add(0, 6, 5, "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                val isEn = preferredLanguageTag == "en-IN"
+                popup.menu.add(0, 1, 0, if (isEn) "Speak / Listen" else "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
+                popup.menu.add(0, 2, 1, if (isEn) "Language: English (ಕನ್ನಡ)" else "Language: ಕನ್ನಡ (English)")
+                popup.menu.add(0, 3, 2, if (isEn) "Permissions & Settings" else "Permissions & App Settings")
+                popup.menu.add(0, 4, 3, if (isEn) "Greeting Voice" else "ಸ್ವಾಗತ ಧ್ವನಿ")
+                popup.menu.add(0, 5, 4, if (isEn) "List Reminders" else "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
+                popup.menu.add(0, 6, 5, if (isEn) "Delete All Reminders" else "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
@@ -204,7 +205,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             } else {
                                 "Language switched to English."
                             }
-                            updateState(status = msg, result = msg, speakText = msg)
+                            updateState(
+                                status = if (preferredLanguageTag == "kn-IN") "ಸಿದ್ಧವಾಗಿದೆ" else "Ready",
+                                result = msg,
+                                speakText = msg
+                            )
                             true
                         }
                         3 -> {
@@ -221,7 +226,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             val greeting = "This is Thiru. How can I help you?"
                             tvGreeting?.text = greeting
                             updateState(
-                                status = "ಸಿದ್ಧವಾಗಿದೆ",
+                                status = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ",
                                 result = greeting,
                                 speakText = greeting
                             )
@@ -230,12 +235,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         5 -> {
                             val notes = loadOwnMemoryNotes()
                             val spoken = if (notes.isEmpty()) {
-                                "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
+                                if (preferredLanguageTag == "en-IN") "No reminders saved yet." else "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
                             } else {
-                                "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
+                                if (preferredLanguageTag == "en-IN") {
+                                    "Your reminders: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
+                                } else {
+                                    "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
+                                }
                             }
                             updateState(
-                                status = "ರಿಮೈಂಡರ್ (${notes.size})",
+                                status = if (preferredLanguageTag == "en-IN") "Reminders (${notes.size})" else "ರಿಮೈಂಡರ್ (${notes.size})",
                                 result = spoken,
                                 speakText = spoken
                             )
@@ -243,10 +252,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                         6 -> {
                             clearAllMemoryNotes()
+                            val clearedMsg = if (preferredLanguageTag == "en-IN") {
+                                "All reminders deleted."
+                            } else {
+                                "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ."
+                            }
                             updateState(
-                                status = "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
-                                result = "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ.",
-                                speakText = "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ."
+                                status = if (preferredLanguageTag == "en-IN") "Cleared" else "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
+                                result = clearedMsg,
+                                speakText = clearedMsg
                             )
                             true
                         }
@@ -273,7 +287,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 ?.takeIf { it.isNotBlank() }
                 ?: "Reminder: $triggeredAlert"
             updateState(
-                status = "ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
+                status = if (preferredLanguageTag == "en-IN") "Reminder Alert" else "ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
                 result = triggeredAlert,
                 speakText = if (speakImmediately) spoken else null
             )
@@ -283,7 +297,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } else if (!hasSpokenWelcome) {
             tvGreeting?.text = "This is Thiru. How can I help you?"
             updateState(
-                status = "ಸಿದ್ಧವಾಗಿದೆ",
+                status = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ",
                 result = "",
                 speakText = null
             )
@@ -335,7 +349,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
                                 if (!isListening) {
-                                    tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
+                                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ"
                                 }
                             }
                         }
@@ -387,7 +401,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
             updateState(
-                status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                 result = "",
                 speakText = null
             )
@@ -397,7 +411,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun setupSpeechRecognizerSafely() {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                tvStatus?.text = "ಲಭ್ಯವಿಲ್ಲ"
+                tvStatus?.text = if (preferredLanguageTag == "en-IN") "Unavailable" else "ಲಭ್ಯವಿಲ್ಲ"
                 return
             }
 
@@ -409,17 +423,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = true
-                    tvStatus?.text = "ಕೇಳುತ್ತಿದೆ..."
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
                 }
 
                 override fun onBeginningOfSpeech() {
                     if (isFinishing || isDestroyed) return
-                    tvStatus?.text = "ಮಾತನಾಡಿ..."
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Speak now..." else "ಮಾತನಾಡಿ..."
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
                     if (isFinishing || isDestroyed) return
-                    val level = ((rmsdB + 2f) / 10f).coerceIn(0.1f, 1.0f)
+                    val level = ((rmsdB + 2f) / 10f).coerceIn(0.15f, 1.0f)
                     mouthOverlayView?.setVoiceEnergy(level)
                 }
 
@@ -428,8 +442,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (isFinishing || isDestroyed) return
                     isListening = false
-                    tvStatus?.text = "ಯೋಚಿಸುತ್ತಿದೆ..."
-                    mouthOverlayView?.setVoiceEnergy(0.2f)
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
+                    mouthOverlayView?.setVoiceEnergy(0.25f)
                     releaseAudioFocusSafely()
                 }
 
@@ -440,17 +454,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     releaseAudioFocusSafely()
 
                     val errorMsg = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> "ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ಯಾವುದೇ ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ."
+                        SpeechRecognizer.ERROR_NO_MATCH -> if (preferredLanguageTag == "en-IN") "Didn't catch that, try again." else "ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (preferredLanguageTag == "en-IN") "No speech heard." else "ಯಾವುದೇ ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ."
                         SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "ನೆಟ್‌ವರ್ಕ್ ಸಮಸ್ಯೆ ಇದೆ."
-                        SpeechRecognizer.ERROR_AUDIO -> "ಆಡಿಯೋ ಸಮಸ್ಯೆ ಇದೆ."
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ಸ್ವಲ್ಪ ತಡೆದು ಪ್ರಯತ್ನಿಸಿ."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
-                        else -> "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (preferredLanguageTag == "en-IN") "Network issue." else "ನೆಟ್‌ವರ್ಕ್ ಸಮಸ್ಯೆ ಇದೆ."
+                        SpeechRecognizer.ERROR_AUDIO -> if (preferredLanguageTag == "en-IN") "Audio issue." else "ಆಡಿಯೋ ಸಮಸ್ಯೆ ಇದೆ."
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> if (preferredLanguageTag == "en-IN") "Please wait a moment." else "ಸ್ವಲ್ಪ ತಡೆದು ಪ್ರಯತ್ನಿಸಿ."
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> if (preferredLanguageTag == "en-IN") "Allow mic permission." else "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
+                        else -> if (preferredLanguageTag == "en-IN") "Try again." else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                     }
                     updateState(
-                        status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                        status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                         result = errorMsg,
                         speakText = null
                     )
@@ -467,14 +481,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (userText.isEmpty()) {
                         setSpeakingAnimationState(active = false, isReminderAlert = false)
                         updateState(
-                            status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                            status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                             result = "",
                             speakText = null
                         )
                         return
                     }
 
-                    tvStatus?.text = "ಯೋಚಿಸುತ್ತಿದೆ..."
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
                     processUserQueryWithAiBrain(userText)
                 }
 
@@ -485,7 +499,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         } catch (_: Exception) {
-            tvStatus?.text = "ಲಭ್ಯವಿಲ್ಲ"
+            tvStatus?.text = if (preferredLanguageTag == "en-IN") "Unavailable" else "ಲಭ್ಯವಿಲ್ಲ"
         }
     }
 
@@ -510,7 +524,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             isListening = true
-            tvStatus?.text = "ಕೇಳುತ್ತಿದೆ..."
+            tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
             mouthOverlayView?.setListeningMode(true)
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
@@ -518,7 +532,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
             updateState(
-                status = "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
                 result = "",
                 speakText = null
             )
@@ -539,7 +553,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             releaseAudioFocusSafely()
             if (!isFinishing && !isDestroyed) {
                 if (resetStatus) {
-                    tvStatus?.text = "ಸಿದ್ಧವಾಗಿದೆ"
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ"
                 }
             }
         }
@@ -968,7 +982,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
-            status = "ಮಾತನಾಡುತ್ತಿದೆ...",
+            status = if (preferredLanguageTag == "en-IN") "Speaking..." else "ಮಾತನಾಡುತ್ತಿದೆ...",
             result = reply,
             speakText = reply
         )
@@ -979,11 +993,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (active) {
                 ivThiruAvatar?.animate()
-                    ?.scaleX(1.035f)
-                    ?.scaleY(1.035f)
-                    ?.rotation(0.8f)
-                    ?.translationY(-4f)
-                    ?.setDuration(220)
+                    ?.scaleX(1.045f)
+                    ?.scaleY(1.045f)
+                    ?.rotation(1.0f)
+                    ?.translationY(-5f)
+                    ?.setDuration(200)
                     ?.start()
             } else {
                 ivThiruAvatar?.animate()
@@ -991,7 +1005,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.scaleY(1.0f)
                     ?.rotation(0f)
                     ?.translationY(0f)
-                    ?.setDuration(220)
+                    ?.setDuration(200)
                     ?.start()
             }
         } catch (_: Exception) {
@@ -1136,7 +1150,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
-        private val ambientLightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        private val lipPulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
 
@@ -1144,23 +1158,21 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private var isListeningMode = false
         private var isReminderMode = false
         private var phase = 0f
-        private var voiceEnergy = 0.3f
+        private var voiceEnergy = 0.35f
 
         private val dotSeeds = listOf(
-            Triple(0.14f, 0.28f, 0.013f),
-            Triple(0.85f, 0.25f, 0.016f),
-            Triple(0.18f, 0.48f, 0.010f),
-            Triple(0.84f, 0.45f, 0.012f),
-            Triple(0.12f, 0.68f, 0.015f),
-            Triple(0.88f, 0.66f, 0.011f),
-            Triple(0.24f, 0.80f, 0.009f),
-            Triple(0.76f, 0.78f, 0.014f),
-            Triple(0.32f, 0.24f, 0.008f),
-            Triple(0.68f, 0.23f, 0.011f)
+            Triple(0.16f, 0.32f, 0.011f),
+            Triple(0.84f, 0.30f, 0.013f),
+            Triple(0.20f, 0.50f, 0.009f),
+            Triple(0.80f, 0.48f, 0.011f),
+            Triple(0.15f, 0.68f, 0.012f),
+            Triple(0.85f, 0.66f, 0.010f),
+            Triple(0.26f, 0.79f, 0.008f),
+            Triple(0.74f, 0.78f, 0.011f)
         )
 
         private val animator = ValueAnimator.ofFloat(0f, (2.0 * Math.PI).toFloat()).apply {
-            duration = 950L
+            duration = 850L
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             interpolator = LinearInterpolator()
@@ -1182,7 +1194,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
 
         fun setVoiceEnergy(level: Float) {
-            voiceEnergy = level.coerceIn(0.1f, 1.0f)
+            voiceEnergy = level.coerceIn(0.15f, 1.0f)
             invalidate()
         }
 
@@ -1196,7 +1208,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     animator.cancel()
                 }
                 phase = 0f
-                voiceEnergy = 0.3f
+                voiceEnergy = 0.35f
                 invalidate()
             }
         }
@@ -1216,38 +1228,42 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
 
-            val energyBoost = if (isSpeaking) (0.85f + voiceEnergy * 0.65f) else 0.7f
-            val lightX = w * (0.5f + 0.28f * cos(phase.toDouble()).toFloat())
-            val lightY = h * (0.44f + 0.14f * sin((phase * 1.1f).toDouble()).toFloat())
-            val lightRadius = maxOf(w, h) * 0.58f
-            val lightAlpha = if (isReminderMode) {
-                (72 * energyBoost).toInt().coerceIn(30, 110)
-            } else {
-                (58 * energyBoost).toInt().coerceIn(25, 95)
+            val wave = kotlin.math.abs(sin((phase * 2.0f).toDouble())).toFloat()
+            val energyBoost = if (isSpeaking) (0.7f + voiceEnergy * 0.75f + wave * 0.35f) else 0.6f
+
+            if (isSpeaking) {
+                val lipX = w * 0.5f + cos((phase * 1.4f).toDouble()).toFloat() * w * 0.012f
+                val lipY = h * 0.56f + sin((phase * 2.2f).toDouble()).toFloat() * h * 0.012f
+                val lipRadius = maxOf(w, h) * (0.14f + 0.06f * wave * energyBoost)
+                val lipAlpha = if (isReminderMode) {
+                    (68 * energyBoost).toInt().coerceIn(28, 105)
+                } else {
+                    (54 * energyBoost).toInt().coerceIn(22, 88)
+                }
+                val lipColor = if (isReminderMode) {
+                    Color.argb(lipAlpha, 75, 220, 255)
+                } else {
+                    Color.argb(lipAlpha, 60, 185, 255)
+                }
+                lipPulsePaint.shader = RadialGradient(
+                    lipX,
+                    lipY,
+                    lipRadius,
+                    intArrayOf(lipColor, Color.TRANSPARENT),
+                    floatArrayOf(0f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(lipX, lipY, lipRadius, lipPulsePaint)
             }
-            val lightColor = if (isReminderMode) {
-                Color.argb(lightAlpha, 64, 210, 255)
-            } else {
-                Color.argb(lightAlpha, 45, 165, 255)
-            }
-            ambientLightPaint.shader = RadialGradient(
-                lightX,
-                lightY,
-                lightRadius,
-                intArrayOf(lightColor, Color.TRANSPARENT),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, w, h, ambientLightPaint)
 
             dotSeeds.forEachIndexed { index, seed ->
-                val depthShift = 0.65f + 0.6f * ((index % 3) / 2f)
-                val dx = w * seed.first + cos((phase + index * 0.7f).toDouble()).toFloat() * w * 0.03f * depthShift
-                val dy = h * seed.second + sin((phase * 1.3f + index).toDouble()).toFloat() * h * 0.025f * depthShift
-                val r = maxOf(w * seed.third * depthShift, 4f)
-                val alpha = ((65 + 50 * sin((phase * 1.6f + index * 0.9f).toDouble())) * energyBoost)
+                val depthShift = 0.7f + 0.45f * ((index % 3) / 2f)
+                val dx = w * seed.first + cos((phase + index * 0.8f).toDouble()).toFloat() * w * 0.022f * depthShift
+                val dy = h * seed.second + sin((phase * 1.3f + index).toDouble()).toFloat() * h * 0.02f * depthShift
+                val r = maxOf(w * seed.third * (0.85f + 0.25f * wave), 3.5f)
+                val alpha = ((45 + 40 * sin((phase * 1.5f + index * 0.9f).toDouble())) * energyBoost)
                     .toInt()
-                    .coerceIn(30, 135)
+                    .coerceIn(22, 105)
                 dotPaint.color = Color.argb(alpha, 135, 220, 255)
                 canvas.drawCircle(dx, dy, r, dotPaint)
             }
