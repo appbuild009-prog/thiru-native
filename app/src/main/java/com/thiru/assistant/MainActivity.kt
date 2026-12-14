@@ -71,18 +71,25 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private val lipSyncHandler = Handler(Looper.getMainLooper())
     private var lipMouthOpen = false
+    private var lipStepCounter = 0
     private val lipSyncRunnable = object : Runnable {
         override fun run() {
             if (!isSpeakingNow || isFinishing || isDestroyed) {
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
                 lipMouthOpen = false
+                lipStepCounter = 0
                 return
             }
+            lipStepCounter++
             lipMouthOpen = !lipMouthOpen
             ivAvatar?.setImageResource(
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
-            val delayMs = if (lipMouthOpen) 145L else 125L
+            val delayMs = when {
+                lipStepCounter % 5 == 0 -> 240L
+                lipMouthOpen -> 195L
+                else -> 165L
+            }
             lipSyncHandler.postDelayed(this, delayMs)
         }
     }
@@ -788,8 +795,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
-
-    private fun splitMultipleReminderItems(rawInput: String): List<String> {
+        private fun splitMultipleReminderItems(rawInput: String): List<String> {
         val splitRegex = Regex(
             """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
         )
@@ -1030,24 +1036,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             if (active) {
                 lipMouthOpen = true
+                lipStepCounter = 1
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
-                lipSyncHandler.postDelayed(lipSyncRunnable, 140L)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 185L)
                 ivAvatar?.animate()
-                    ?.scaleX(1.045f)
-                    ?.scaleY(1.045f)
-                    ?.rotation(1.0f)
-                    ?.translationY(-5f)
-                    ?.setDuration(200)
+                    ?.scaleX(1.03f)
+                    ?.scaleY(1.03f)
+                    ?.setDuration(220)
                     ?.start()
             } else {
                 lipMouthOpen = false
+                lipStepCounter = 0
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
                 ivAvatar?.animate()
                     ?.scaleX(1.0f)
                     ?.scaleY(1.0f)
-                    ?.rotation(0f)
-                    ?.translationY(0f)
-                    ?.setDuration(200)
+                    ?.setDuration(220)
                     ?.start()
             }
         } catch (_: Exception) {
@@ -1188,7 +1192,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         super.onDestroy()
     }
-        private class MouthGlowOverlayView(context: Context) : View(context) {
+
+    private class MouthGlowOverlayView(context: Context) : View(context) {
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
