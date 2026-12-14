@@ -15,26 +15,26 @@
         android:scaleY="1.04"
         android:src="@drawable/thiru_avatar" />
 
-    <FrameLayout
+    <RelativeLayout
+        android:id="@+id/topHeaderBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:background="#00000000"
         android:paddingStart="12dp"
-        android:paddingTop="32dp"
+        android:paddingTop="54dp"
         android:paddingEnd="12dp"
         android:paddingBottom="8dp">
 
         <TextView
             android:id="@+id/tvStatus"
-            android:layout_width="match_parent"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:gravity="center"
-            android:paddingStart="42dp"
-            android:paddingEnd="42dp"
-            android:maxLines="1"
+            android:layout_centerInParent="true"
+            android:layout_marginStart="40dp"
+            android:layout_marginEnd="40dp"
             android:ellipsize="end"
+            android:maxLines="1"
             android:text="This is Thiru. How can I help you?"
             android:textColor="#FFFFFF"
             android:textSize="12sp"
@@ -44,9 +44,10 @@
             android:id="@+id/btnMenu"
             android:layout_width="36dp"
             android:layout_height="36dp"
-            android:layout_gravity="end|center_vertical"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Settings" />
-    </FrameLayout>
+    </RelativeLayout>
 
 </FrameLayout>
