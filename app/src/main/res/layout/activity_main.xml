@@ -21,7 +21,7 @@
         android:layout_gravity="top"
         android:background="#00000000"
         android:paddingStart="12dp"
-        android:paddingTop="14dp"
+        android:paddingTop="28dp"
         android:paddingEnd="12dp"
         android:paddingBottom="8dp">
 
@@ -31,8 +31,8 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center"
             android:gravity="center"
-            android:paddingStart="38dp"
-            android:paddingEnd="38dp"
+            android:paddingStart="42dp"
+            android:paddingEnd="42dp"
             android:maxLines="1"
             android:ellipsize="end"
             android:text="This is Thiru. How can I help you?"
