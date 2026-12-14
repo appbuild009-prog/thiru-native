@@ -5,84 +5,29 @@
     android:layout_height="match_parent"
     android:background="#020814">
 
-    <!-- ಸ್ಕ್ರೀನ್ ತುಂಬಾ ನಿಧಾನವಾಗಿ ತೇಲುವ ಲೈಟ್ ಡಾಟ್ಸ್ -->
-    <View
-        android:id="@+id/dot1"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:layout_gravity="top|start"
-        android:layout_marginStart="42dp"
-        android:layout_marginTop="110dp"
-        android:alpha="0.45"
-        android:background="@android:drawable/presence_online" />
-
-    <View
-        android:id="@+id/dot2"
-        android:layout_width="5dp"
-        android:layout_height="5dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="165dp"
-        android:layout_marginEnd="54dp"
-        android:alpha="0.35"
-        android:background="@android:drawable/presence_online" />
-
-    <View
-        android:id="@+id/dot3"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:layout_gravity="center_vertical|start"
-        android:layout_marginStart="32dp"
-        android:alpha="0.35"
-        android:background="@android:drawable/presence_online" />
-
-    <View
-        android:id="@+id/dot4"
-        android:layout_width="5dp"
-        android:layout_height="5dp"
-        android:layout_gravity="center_vertical|end"
-        android:layout_marginEnd="36dp"
-        android:alpha="0.40"
-        android:background="@android:drawable/presence_online" />
-
-    <View
-        android:id="@+id/dot5"
-        android:layout_width="6dp"
-        android:layout_height="6dp"
-        android:layout_gravity="bottom|start"
-        android:layout_marginStart="64dp"
-        android:layout_marginBottom="190dp"
-        android:alpha="0.35"
-        android:background="@android:drawable/presence_online" />
-
-    <View
-        android:id="@+id/dot6"
-        android:layout_width="5dp"
-        android:layout_height="5dp"
-        android:layout_gravity="bottom|end"
-        android:layout_marginEnd="52dp"
-        android:layout_marginBottom="220dp"
-        android:alpha="0.40"
-        android:background="@android:drawable/presence_online" />
-
-    <!-- ಮಧ್ಯಭಾಗದ ತಿರು ಅವತಾರ್ (ಲಿಪ್ ಸಿಂಕ್: thiru_avatar / thiru_avatar_talk) -->
+    <!-- ಫುಲ್-ಸ್ಕ್ರೀನ್ ತಿರು ಅವತಾರ್ -->
     <ImageView
         android:id="@+id/ivAvatar"
-        android:layout_width="320dp"
-        android:layout_height="440dp"
-        android:layout_gravity="center"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:adjustViewBounds="true"
         android:contentDescription="Thiru Avatar"
-        android:scaleType="fitCenter"
+        android:scaleType="centerCrop"
         android:src="@drawable/thiru_avatar" />
 
-    <!-- ಮೇಲ್ಭಾಗದ ಗೆರೆ/ಅಂಚನ್ನು ಮೃದುವಾಗಿ ಕರಗಿಸುವ ಫೇಡ್ ಲೇಯರ್ -->
+    <!-- ಮೇಲ್ಭಾಗದ ಮೃದುವಾದ ಡಾರ್ಕ್ ಫೇಡ್ -->
     <View
-        android:id="@+id/topFadeOverlay"
         android:layout_width="match_parent"
-        android:layout_height="96dp"
+        android:layout_height="120dp"
         android:layout_gravity="top"
-        android:background="#020814"
-        android:alpha="0.72" />
+        android:background="#66020814" />
+
+    <!-- ಕೆಳಭಾಗದ ಮೃದುವಾದ ಗ್ರೇಡಿಯಂಟ್/ಡಾರ್ಕ್ ಫೇಡ್ (ಬಟನ್‌ಗಳು ಸ್ಪಷ್ಟವಾಗಿ ಕಾಣಲು) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="190dp"
+        android:layout_gravity="bottom"
+        android:background="#A6020814" />
 
     <!-- ಕೆಳಭಾಗದ ಸ್ಥಿತಿ ಮತ್ತು ಕಂಟ್ರೋಲ್ ಬಾರ್ -->
     <LinearLayout
@@ -94,16 +39,17 @@
         android:orientation="vertical"
         android:paddingStart="20dp"
         android:paddingEnd="20dp"
-        android:paddingBottom="32dp">
+        android:paddingBottom="28dp">
 
         <TextView
             android:id="@+id/tvStatus"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginBottom="12dp"
-            android:text="Ready"
-            android:textColor="#E2E8F0"
-            android:textSize="15sp" />
+            android:text="ಸಿದ್ಧವಾಗಿದೆ"
+            android:textColor="#F8FAFC"
+            android:textSize="15sp"
+            android:textStyle="bold" />
 
         <LinearLayout
             android:layout_width="wrap_content"
