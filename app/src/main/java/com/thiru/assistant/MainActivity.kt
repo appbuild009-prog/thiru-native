@@ -21,6 +21,8 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -30,6 +32,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
+import android.widget.Button
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
@@ -55,14 +58,34 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var isTtsReady = false
     private var isListening = false
+    private var isSpeakingNow = false
     private var hasSpokenWelcome = false
     private var preferredLanguageTag: String = "kn-IN"
 
-    private var tvGreeting: TextView? = null
     private var tvStatus: TextView? = null
+    private var btnListen: Button? = null
+    private var btnLang: Button? = null
     private var btnMenu: ImageButton? = null
-    private var ivThiruAvatar: ImageView? = null
+    private var ivAvatar: ImageView? = null
     private var mouthOverlayView: MouthGlowOverlayView? = null
+
+    private val lipSyncHandler = Handler(Looper.getMainLooper())
+    private var lipMouthOpen = false
+    private val lipSyncRunnable = object : Runnable {
+        override fun run() {
+            if (!isSpeakingNow || isFinishing || isDestroyed) {
+                ivAvatar?.setImageResource(R.drawable.thiru_avatar)
+                lipMouthOpen = false
+                return
+            }
+            lipMouthOpen = !lipMouthOpen
+            ivAvatar?.setImageResource(
+                if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
+            )
+            val delayMs = if (lipMouthOpen) 145L else 125L
+            lipSyncHandler.postDelayed(this, delayMs)
+        }
+    }
 
     private val conversationHistory = mutableListOf<String>()
 
@@ -106,12 +129,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         preferredLanguageTag = loadPreferredLanguage()
 
-        tvGreeting = findViewById(R.id.tvGreeting)
         tvStatus = findViewById(R.id.tvStatus)
+        btnListen = findViewById(R.id.btnListen)
+        btnLang = findViewById(R.id.btnLang)
         btnMenu = findViewById(R.id.btnMenu)
-        ivThiruAvatar = findViewById(R.id.ivThiruAvatar)
+        ivAvatar = findViewById(R.id.ivAvatar)
 
-        tvGreeting?.text = "This is Thiru. How can I help you?"
         tvStatus?.text = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ"
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -124,28 +147,43 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         handleIncomingAlertIntent(intent, speakImmediately = false)
 
-        ivThiruAvatar?.setOnClickListener {
+        ivAvatar?.setOnClickListener {
             if (isListening) {
                 stopListeningSafely(resetStatus = true)
             } else {
                 checkPermissionAndListen()
             }
         }
+
+        btnListen?.setOnClickListener {
+            if (isListening) {
+                stopListeningSafely(resetStatus = true)
+            } else {
+                checkPermissionAndListen()
+            }
+        }
+
+        btnLang?.setOnClickListener {
+            preferredLanguageTag = if (preferredLanguageTag == "kn-IN") "en-IN" else "kn-IN"
+            savePreferredLanguage(preferredLanguageTag)
+            val msg = if (preferredLanguageTag == "kn-IN") {
+                "ಭಾಷೆ ಕನ್ನಡಕ್ಕೆ ಬದಲಾಯಿಸಲಾಗಿದೆ."
+            } else {
+                "Language switched to English."
+            }
+            updateState(
+                status = if (preferredLanguageTag == "kn-IN") "ಸಿದ್ಧವಾಗಿದೆ" else "Ready",
+                result = msg,
+                speakText = msg
+            )
+        }
     }
 
     private fun setupAvatarAndBluetoothUi() {
         try {
-            val customResId = resources.getIdentifier("thiru_avatar", "drawable", packageName)
-            val drawable = if (customResId != 0) {
-                ContextCompat.getDrawable(this, customResId)
-            } else {
-                ContextCompat.getDrawable(this, android.R.drawable.sym_def_app_icon)
-            }
-            if (drawable != null) {
-                ivThiruAvatar?.setImageDrawable(drawable)
-            }
+            ivAvatar?.setImageResource(R.drawable.thiru_avatar)
 
-            val rootGroup = findViewById<ViewGroup>(R.id.mainLayout)
+            val rootGroup = findViewById<ViewGroup>(R.id.rootLayout)
             if (rootGroup != null && mouthOverlayView == null) {
                 val overlay = MouthGlowOverlayView(this).apply {
                     layoutParams = ViewGroup.LayoutParams(
@@ -155,7 +193,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     isClickable = false
                     isFocusable = false
                 }
-                val avatarIndex = rootGroup.indexOfChild(ivThiruAvatar)
+                val avatarIndex = rootGroup.indexOfChild(ivAvatar)
                 if (avatarIndex >= 0) {
                     rootGroup.addView(overlay, avatarIndex + 1)
                 } else {
@@ -173,7 +211,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
-            if (isBtOn && !isListening) {
+            if (isBtOn && !isListening && !isSpeakingNow) {
                 tvStatus?.text = if (preferredLanguageTag == "en-IN") "Bluetooth Active" else "Bluetooth ಸಕ್ರಿಯ"
             }
         } catch (_: Exception) {
@@ -224,7 +262,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                         4 -> {
                             val greeting = "This is Thiru. How can I help you?"
-                            tvGreeting?.text = greeting
                             updateState(
                                 status = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ",
                                 result = greeting,
@@ -295,7 +332,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setSpeakingAnimationState(active = true, isReminderAlert = true)
             }
         } else if (!hasSpokenWelcome) {
-            tvGreeting?.text = "This is Thiru. How can I help you?"
             updateState(
                 status = if (preferredLanguageTag == "en-IN") "Ready" else "ಸಿದ್ಧವಾಗಿದೆ",
                 result = "",
@@ -377,7 +413,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
                     val greeting = "This is Thiru. How can I help you?"
-                    tvGreeting?.text = greeting
                     speakSafely(greeting)
                 }
             } catch (_: Exception) {
@@ -605,7 +640,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         )
         if (isWakeOnly) {
             val greeting = "This is Thiru. How can I help you?"
-            tvGreeting?.text = greeting
             deliverReply(userText, greeting)
             return
         }
@@ -754,7 +788,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
-        private fun splitMultipleReminderItems(rawInput: String): List<String> {
+
+    private fun splitMultipleReminderItems(rawInput: String): List<String> {
         val splitRegex = Regex(
             """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
         )
@@ -989,10 +1024,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun setSpeakingAnimationState(active: Boolean, isReminderAlert: Boolean) {
+        isSpeakingNow = active
         mouthOverlayView?.setSpeakingMode(active, isReminderAlert)
+        lipSyncHandler.removeCallbacks(lipSyncRunnable)
         try {
             if (active) {
-                ivThiruAvatar?.animate()
+                lipMouthOpen = true
+                ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 140L)
+                ivAvatar?.animate()
                     ?.scaleX(1.045f)
                     ?.scaleY(1.045f)
                     ?.rotation(1.0f)
@@ -1000,7 +1040,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     ?.setDuration(200)
                     ?.start()
             } else {
-                ivThiruAvatar?.animate()
+                lipMouthOpen = false
+                ivAvatar?.setImageResource(R.drawable.thiru_avatar)
+                ivAvatar?.animate()
                     ?.scaleX(1.0f)
                     ?.scaleY(1.0f)
                     ?.rotation(0f)
@@ -1126,6 +1168,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         stopListeningSafely(resetStatus = false)
+        lipSyncHandler.removeCallbacks(lipSyncRunnable)
         mouthOverlayView?.stopAnimations()
         try {
             speechRecognizer?.destroy()
@@ -1145,8 +1188,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         super.onDestroy()
     }
-
-    private class MouthGlowOverlayView(context: Context) : View(context) {
+        private class MouthGlowOverlayView(context: Context) : View(context) {
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
