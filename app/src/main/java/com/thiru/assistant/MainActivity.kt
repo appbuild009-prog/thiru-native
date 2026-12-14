@@ -57,7 +57,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private var isTtsReady = false
     private var isListening = false
-    private var isWakeListeningMode = false
     private var isSpeakingNow = false
     private var hasSpokenWelcome = false
     private var preferredLanguageTag: String = "kn-IN"
@@ -67,16 +66,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var ivAvatar: ImageView? = null
     private var mouthOverlayView: MouthGlowOverlayView? = null
 
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val lipSyncHandler = Handler(Looper.getMainLooper())
     private var lipMouthOpen = false
     private var lipStepCounter = 0
-
-    private val autoWakeRestartRunnable = Runnable {
-        if (!isFinishing && !isDestroyed && !isListening && !isSpeakingNow) {
-            startWakeWordListeningSafely()
-        }
-    }
 
     private val lipSyncRunnable = object : Runnable {
         override fun run() {
@@ -92,9 +84,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
             val delayMs = when {
-                lipStepCounter % 4 == 0 -> 250L
-                lipMouthOpen -> 210L
-                else -> 185L
+                lipStepCounter % 4 == 0 -> 245L
+                lipMouthOpen -> 205L
+                else -> 195L
             }
             lipSyncHandler.postDelayed(this, delayMs)
         }
@@ -113,7 +105,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ) { isGranted ->
         if (isFinishing || isDestroyed) return@registerForActivityResult
         if (isGranted) {
-            startWakeWordListeningSafely()
+            startListeningSafely()
         } else {
             val msg = if (preferredLanguageTag == "en-IN") {
                 "Please allow microphone permission in settings."
@@ -159,10 +151,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         handleIncomingAlertIntent(intent, speakImmediately = false)
 
         ivAvatar?.setOnClickListener {
-            if (isListening && !isWakeListeningMode) {
-                stopListeningSafely(resetStatus = true, scheduleWakeAfter = true)
+            if (isListening) {
+                stopListeningSafely(resetStatus = true)
             } else {
-                checkPermissionAndListen(wakeMode = false)
+                checkPermissionAndListen()
             }
         }
     }
@@ -205,22 +197,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-        private fun scheduleAutoWakeListening(delayMs: Long = 650L) {
-        mainHandler.removeCallbacks(autoWakeRestartRunnable)
-        if (isFinishing || isDestroyed || isSpeakingNow) return
-        val hasMic = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!hasMic) return
-        mainHandler.postDelayed(autoWakeRestartRunnable, delayMs)
-    }
-
-    private fun cancelAutoWakeListening() {
-        mainHandler.removeCallbacks(autoWakeRestartRunnable)
-    }
-
-    private fun setupTopMenu() {
+        private fun setupTopMenu() {
         btnMenu?.setOnClickListener { view ->
             try {
                 val popup = PopupMenu(this, view)
@@ -234,7 +211,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
-                            checkPermissionAndListen(wakeMode = false)
+                            if (isListening) stopListeningSafely(resetStatus = true)
+                            else checkPermissionAndListen()
                             true
                         }
                         2 -> {
@@ -376,7 +354,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     override fun onStart(utteranceId: String?) {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
-                                cancelAutoWakeListening()
                                 setSpeakingAnimationState(active = true, isReminderAlert = false)
                             }
                         }
@@ -390,7 +367,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 if (!isListening) {
                                     tvStatus?.text = "This is Thiru. How can I help you?"
                                 }
-                                scheduleAutoWakeListening(450L)
                             }
                         }
                     }
@@ -401,7 +377,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
-                                scheduleAutoWakeListening(600L)
                             }
                         }
                     }
@@ -419,43 +394,31 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     hasSpokenWelcome = true
                     val greeting = "This is Thiru. How can I help you?"
                     speakSafely(greeting)
-                } else {
-                    scheduleAutoWakeListening(500L)
                 }
             } catch (_: Exception) {
                 isTtsReady = false
-                scheduleAutoWakeListening(600L)
             }
         } else {
             isTtsReady = false
-            scheduleAutoWakeListening(600L)
         }
     }
-        private fun checkPermissionAndListen(wakeMode: Boolean) {
+        private fun checkPermissionAndListen() {
         try {
             val permissionStatus = ContextCompat.checkSelfPermission(
                 this,
                 Manifest.permission.RECORD_AUDIO
             )
             if (permissionStatus == PackageManager.PERMISSION_GRANTED) {
-                if (wakeMode) startWakeWordListeningSafely() else startCommandListeningSafely()
+                startListeningSafely()
             } else {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } catch (_: Exception) {
-            scheduleAutoWakeListening(800L)
-        }
-    }
-
-    private fun isWakePhraseDetected(textLower: String): Boolean {
-        val compact = textLower.replace(Regex("""[.,!?\-]+"""), " ").replace(Regex("""\s+"""), " ").trim()
-        val wakeTokens = listOf(
-            "hey thiru", "hi thiru", "hello thiru", "ok thiru", "okay thiru",
-            "hey tiru", "hi tiru", "thiru", "tiru",
-            "ಹೇ ತಿರು", "ಹಾಯ್ ತಿರು", "ಹಲೋ ತಿರು", "ತಿರು"
-        )
-        return wakeTokens.any { token ->
-            compact == token || compact.startsWith("$token ") || compact.endsWith(" $token") || compact.contains(" $token ")
+            updateState(
+                status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                result = "",
+                speakText = null
+            )
         }
     }
 
@@ -474,16 +437,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = true
-                    if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
-                    }
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
                 }
 
                 override fun onBeginningOfSpeech() {
                     if (isFinishing || isDestroyed) return
-                    if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Speak now..." else "ಮಾತನಾಡಿ..."
-                    }
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Speak now..." else "ಮಾತನಾಡಿ..."
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {
@@ -497,26 +456,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (isFinishing || isDestroyed) return
                     isListening = false
+                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
                     mouthOverlayView?.setVoiceEnergy(0.25f)
                     releaseAudioFocusSafely()
-                    if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
-                    }
                 }
 
                 override fun onError(error: Int) {
                     if (isFinishing || isDestroyed) return
-                    val wasWakeMode = isWakeListeningMode
                     isListening = false
-                    isWakeListeningMode = false
-                    mouthOverlayView?.setListeningMode(false)
+                    setSpeakingAnimationState(active = false, isReminderAlert = false)
                     releaseAudioFocusSafely()
-
-                    if (wasWakeMode) {
-                        val retryDelay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200L else 550L
-                        scheduleAutoWakeListening(retryDelay)
-                        return
-                    }
 
                     val errorMsg = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH -> if (preferredLanguageTag == "en-IN") "Didn't catch that, try again." else "ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
@@ -528,35 +477,28 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> if (preferredLanguageTag == "en-IN") "Allow mic permission." else "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
                         else -> if (preferredLanguageTag == "en-IN") "Try again." else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
                     }
-                    tvStatus?.text = errorMsg
-                    scheduleAutoWakeListening(700L)
+                    updateState(
+                        status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                        result = errorMsg,
+                        speakText = null
+                    )
                 }
 
                 override fun onResults(results: Bundle?) {
                     if (isFinishing || isDestroyed) return
-                    val wasWakeMode = isWakeListeningMode
                     isListening = false
-                    isWakeListeningMode = false
-                    mouthOverlayView?.setListeningMode(false)
                     releaseAudioFocusSafely()
 
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val userText = matches?.firstOrNull()?.trim().orEmpty()
 
-                    if (wasWakeMode) {
-                        if (userText.isNotEmpty() && isWakePhraseDetected(userText.lowercase(Locale.ROOT))) {
-                            val alertReply = "This is Thiru. How can I help you?"
-                            tvStatus?.text = alertReply
-                            speakSafely(alertReply)
-                        } else {
-                            scheduleAutoWakeListening(450L)
-                        }
-                        return
-                    }
-
                     if (userText.isEmpty()) {
-                        tvStatus?.text = "This is Thiru. How can I help you?"
-                        scheduleAutoWakeListening(550L)
+                        setSpeakingAnimationState(active = false, isReminderAlert = false)
+                        updateState(
+                            status = "This is Thiru. How can I help you?",
+                            result = "",
+                            speakText = null
+                        )
                         return
                     }
 
@@ -566,26 +508,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 override fun onPartialResults(partialResults: Bundle?) {
                     if (isFinishing || isDestroyed) return
-                    if (isWakeListeningMode) {
-                        val partial = partialResults
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
-                            ?.trim()
-                            .orEmpty()
-                        if (partial.isNotEmpty() && isWakePhraseDetected(partial.lowercase(Locale.ROOT))) {
-                            isWakeListeningMode = false
-                            isListening = false
-                            try {
-                                speechRecognizer?.cancel()
-                            } catch (_: Exception) {
-                            }
-                            mouthOverlayView?.setListeningMode(false)
-                            releaseAudioFocusSafely()
-                            val alertReply = "This is Thiru. How can I help you?"
-                            tvStatus?.text = alertReply
-                            speakSafely(alertReply)
-                        }
-                    }
                 }
 
                 override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -595,34 +517,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun startWakeWordListeningSafely() {
-        if (isFinishing || isDestroyed || isSpeakingNow || isListening) return
+    private fun startListeningSafely() {
         try {
-            if (speechRecognizer == null) {
-                setupSpeechRecognizerSafely()
-            }
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(
-                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 2)
-            }
-            isWakeListeningMode = true
-            isListening = true
-            speechRecognizer?.startListening(intent)
-        } catch (_: Exception) {
-            isWakeListeningMode = false
-            isListening = false
-            scheduleAutoWakeListening(900L)
-        }
-    }
-
-    private fun startCommandListeningSafely() {
-        try {
-            cancelAutoWakeListening()
             stopSpeakingSafely()
             requestAudioFocusSafely()
             refreshBluetoothIndicator()
@@ -641,21 +537,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
 
-            isWakeListeningMode = false
             isListening = true
             tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
             mouthOverlayView?.setListeningMode(true)
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             isListening = false
-            isWakeListeningMode = false
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
-            scheduleAutoWakeListening(700L)
+            updateState(
+                status = if (preferredLanguageTag == "en-IN") "Try again" else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ",
+                result = "",
+                speakText = null
+            )
         }
     }
 
-    private fun stopListeningSafely(resetStatus: Boolean, scheduleWakeAfter: Boolean) {
+    private fun stopListeningSafely(resetStatus: Boolean) {
         try {
             if (isListening) {
                 speechRecognizer?.stopListening()
@@ -665,15 +563,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         } finally {
             isListening = false
-            isWakeListeningMode = false
             mouthOverlayView?.setListeningMode(false)
             releaseAudioFocusSafely()
             if (!isFinishing && !isDestroyed) {
                 if (resetStatus) {
                     tvStatus?.text = "This is Thiru. How can I help you?"
-                }
-                if (scheduleWakeAfter) {
-                    scheduleAutoWakeListening(600L)
                 }
             }
         }
@@ -1221,14 +1115,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun speakSafely(text: String) {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
-            cancelAutoWakeListening()
             applySmartLocale(textToSpeech, text)
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "thiru_utterance")
         } catch (_: Exception) {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
-            scheduleAutoWakeListening(600L)
         }
     }
 
@@ -1245,15 +1137,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
-        cancelAutoWakeListening()
-        stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
+        stopListeningSafely(resetStatus = false)
         stopSpeakingSafely()
         super.onPause()
     }
 
     override fun onDestroy() {
-        cancelAutoWakeListening()
-        stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
+        stopListeningSafely(resetStatus = false)
         lipSyncHandler.removeCallbacks(lipSyncRunnable)
         mouthOverlayView?.stopAnimations()
         try {
