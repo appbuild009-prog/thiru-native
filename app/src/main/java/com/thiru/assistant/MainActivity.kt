@@ -1,6 +1,9 @@
 package com.thiru.assistant
 
 import android.Manifest
+import android.animation.AnimatorSet
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -28,6 +31,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
@@ -68,6 +72,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lipMouthOpen = false
     private var lipStepCounter = 0
 
+    private var savedMusicVolume: Int = -1
+    private var isMusicBeepMuted = false
+    private var ambientAvatarAnimator: AnimatorSet? = null
+
     private val autoWakeRestartRunnable = Runnable {
         if (!isFinishing && !isDestroyed && !isListening && !isSpeakingNow) {
             startWakeWordListeningSafely()
@@ -88,9 +96,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
             val delayMs = when {
-                lipStepCounter % 3 == 0 -> 420L
-                lipMouthOpen -> 370L
-                else -> 350L
+                lipStepCounter % 3 == 0 -> 440L
+                lipMouthOpen -> 380L
+                else -> 360L
             }
             lipSyncHandler.postDelayed(this, delayMs)
         }
@@ -191,15 +199,76 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return bmp
     }
 
+    private fun startNaturalAvatarDrift() {
+        try {
+            val target = ivAvatar ?: return
+            ambientAvatarAnimator?.cancel()
+
+            val scaleX = ObjectAnimator.ofFloat(target, "scaleX", 1.04f, 1.055f, 1.04f).apply {
+                duration = 5400L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+            val scaleY = ObjectAnimator.ofFloat(target, "scaleY", 1.04f, 1.055f, 1.04f).apply {
+                duration = 5400L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+            val driftY = ObjectAnimator.ofFloat(target, "translationY", 0f, -8f, 0f, 6f, 0f).apply {
+                duration = 6200L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+            val driftX = ObjectAnimator.ofFloat(target, "translationX", 0f, 5f, 0f, -5f, 0f).apply {
+                duration = 7000L
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+
+            ambientAvatarAnimator = AnimatorSet().apply {
+                playTogether(scaleX, scaleY, driftX, driftY)
+                start()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun setupAvatarAndBluetoothUi() {
         try {
             ivAvatar?.setImageResource(R.drawable.thiru_avatar)
             ivAvatar?.alpha = 1.0f
             btnMenu?.setImageBitmap(createTwoDotsBitmap())
+            startNaturalAvatarDrift()
         } catch (_: Exception) {
         }
 
         refreshBluetoothIndicator()
+    }
+
+    private fun muteRecognizerMediaBeepOnly() {
+        try {
+            if (isMusicBeepMuted) return
+            val am = audioManager ?: return
+            savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (savedMusicVolume > 0) {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
+            }
+            isMusicBeepMuted = true
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun restoreRecognizerMediaBeepOnly() {
+        try {
+            if (!isMusicBeepMuted) return
+            val am = audioManager ?: return
+            if (savedMusicVolume >= 0) {
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
+            }
+            savedMusicVolume = -1
+            isMusicBeepMuted = false
+        } catch (_: Exception) {
+        }
     }
 
     private fun refreshBluetoothIndicator() {
@@ -384,6 +453,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 cancelAutoWakeListening()
+                                restoreRecognizerMediaBeepOnly()
                                 setSpeakingAnimationState(active = true, isReminderAlert = false)
                             }
                         }
@@ -477,6 +547,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             speechRecognizer?.cancel()
         } catch (_: Exception) {
         }
+        restoreRecognizerMediaBeepOnly()
         val alertReply = "This is Thiru. How can I help you?"
         tvStatus?.text = alertReply
         speakSafely(alertReply, utteranceId = "thiru_wake_reply")
@@ -497,6 +568,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (isFinishing || isDestroyed) return
                     isListening = true
+                    mainHandler.postDelayed({ restoreRecognizerMediaBeepOnly() }, 350L)
                     if (!isWakeListeningMode) {
                         tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
                     }
@@ -504,6 +576,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 override fun onBeginningOfSpeech() {
                     if (isFinishing || isDestroyed) return
+                    restoreRecognizerMediaBeepOnly()
                     if (!isWakeListeningMode) {
                         tvStatus?.text = if (preferredLanguageTag == "en-IN") "Speak now..." else "ಮಾತನಾಡಿ..."
                     }
@@ -516,6 +589,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (isFinishing || isDestroyed) return
                     isListening = false
+                    restoreRecognizerMediaBeepOnly()
                     if (!isWakeListeningMode) {
                         tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
                     }
@@ -523,6 +597,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 override fun onError(error: Int) {
                     if (isFinishing || isDestroyed) return
+                    restoreRecognizerMediaBeepOnly()
                     val wasWakeMode = isWakeListeningMode
                     isListening = false
                     isWakeListeningMode = false
@@ -549,6 +624,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 override fun onResults(results: Bundle?) {
                     if (isFinishing || isDestroyed) return
+                    restoreRecognizerMediaBeepOnly()
                     val wasWakeMode = isWakeListeningMode
                     isListening = false
                     isWakeListeningMode = false
@@ -599,6 +675,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun startWakeWordListeningSafely() {
         if (isFinishing || isDestroyed || isSpeakingNow || isListening) return
         try {
+            muteRecognizerMediaBeepOnly()
             if (speechRecognizer == null) {
                 setupSpeechRecognizerSafely()
             }
@@ -615,6 +692,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isListening = true
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
+            restoreRecognizerMediaBeepOnly()
             isWakeListeningMode = false
             isListening = false
             scheduleAutoWakeListening(900L)
@@ -625,6 +703,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             cancelAutoWakeListening()
             stopSpeakingSafely()
+            muteRecognizerMediaBeepOnly()
             refreshBluetoothIndicator()
 
             if (speechRecognizer == null) {
@@ -646,6 +725,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
+            restoreRecognizerMediaBeepOnly()
             isListening = false
             isWakeListeningMode = false
             setSpeakingAnimationState(active = false, isReminderAlert = false)
@@ -662,6 +742,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) {
         } finally {
+            restoreRecognizerMediaBeepOnly()
             isListening = false
             isWakeListeningMode = false
             if (!isFinishing && !isDestroyed) {
@@ -1111,7 +1192,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 lipMouthOpen = true
                 lipStepCounter = 1
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
-                lipSyncHandler.postDelayed(lipSyncRunnable, 380L)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 390L)
             } else {
                 lipMouthOpen = false
                 lipStepCounter = 0
@@ -1208,6 +1289,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
             cancelAutoWakeListening()
+            restoreRecognizerMediaBeepOnly()
             applySmartLocale(textToSpeech, text)
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -1234,13 +1316,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         cancelAutoWakeListening()
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
         stopSpeakingSafely()
+        restoreRecognizerMediaBeepOnly()
         super.onPause()
     }
 
     override fun onDestroy() {
         cancelAutoWakeListening()
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
+        restoreRecognizerMediaBeepOnly()
         lipSyncHandler.removeCallbacks(lipSyncRunnable)
+        try {
+            ambientAvatarAnimator?.cancel()
+        } catch (_: Exception) {
+        }
         try {
             speechRecognizer?.destroy()
         } catch (_: Exception) {
