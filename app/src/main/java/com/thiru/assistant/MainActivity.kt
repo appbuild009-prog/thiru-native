@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         override fun run() {
             if (!isSpeakingNow || isFinishing || isDestroyed) {
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
+                ivAvatar?.alpha = 1.0f
                 lipMouthOpen = false
                 lipStepCounter = 0
                 return
@@ -97,10 +98,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ivAvatar?.setImageResource(
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
+            ivAvatar?.animate()
+                ?.alpha(if (lipMouthOpen) 0.985f else 1.0f)
+                ?.setDuration(140)
+                ?.start()
             val delayMs = when {
-                lipStepCounter % 3 == 0 -> 360L
-                lipMouthOpen -> 310L
-                else -> 280L
+                lipStepCounter % 3 == 0 -> 470L
+                lipMouthOpen -> 410L
+                else -> 390L
             }
             lipSyncHandler.postDelayed(this, delayMs)
         }
@@ -1181,11 +1186,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 lipMouthOpen = true
                 lipStepCounter = 1
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
-                lipSyncHandler.postDelayed(lipSyncRunnable, 300L)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 410L)
             } else {
                 lipMouthOpen = false
                 lipStepCounter = 0
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
+                ivAvatar?.alpha = 1.0f
             }
         } catch (_: Exception) {
         }
