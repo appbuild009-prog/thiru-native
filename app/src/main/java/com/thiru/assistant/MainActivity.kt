@@ -1,6 +1,9 @@
 package com.thiru.assistant
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
+import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -27,13 +30,17 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
+import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.Toolbar
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -72,6 +79,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var savedSystemVolume: Int = -1
     private var savedNotificationVolume: Int = -1
     private var isBeepMuted = false
+    private var naturalBreathingAnimator: ObjectAnimator? = null
 
     private val autoWakeRestartRunnable = Runnable {
         if (!isFinishing && !isDestroyed && !isListening && !isSpeakingNow) {
@@ -93,9 +101,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
             val delayMs = when {
-                lipStepCounter % 3 == 0 -> 440L
-                lipMouthOpen -> 380L
-                else -> 360L
+                lipStepCounter % 3 == 0 -> 780L
+                lipMouthOpen -> 660L
+                else -> 620L
             }
             lipSyncHandler.postDelayed(this, delayMs)
         }
@@ -134,9 +142,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         enableFullImmersiveBlackScreen()
         setContentView(R.layout.activity_main)
+        removeAnySystemActionBarCompletely()
 
         preferredLanguageTag = loadPreferredLanguage()
 
@@ -162,6 +172,26 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 checkPermissionAndListen(wakeMode = false)
             }
+        }
+    }
+
+    private fun removeAnySystemActionBarCompletely() {
+        try {
+            supportActionBar?.hide()
+            actionBar?.hide()
+            val decor = window.decorView as? ViewGroup ?: return
+            fun stripToolbars(group: ViewGroup) {
+                for (i in group.childCount - 1 downTo 0) {
+                    val child = group.getChildAt(i)
+                    if (child is Toolbar || child is android.widget.Toolbar) {
+                        group.removeViewAt(i)
+                    } else if (child is ViewGroup) {
+                        stripToolbars(child)
+                    }
+                }
+            }
+            stripToolbars(decor)
+        } catch (_: Exception) {
         }
     }
 
@@ -200,11 +230,22 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             ivAvatar?.setImageResource(R.drawable.thiru_avatar)
             ivAvatar?.alpha = 1.0f
-            ivAvatar?.scaleX = 1.0f
-            ivAvatar?.scaleY = 1.0f
-            ivAvatar?.translationX = 0f
-            ivAvatar?.translationY = 0f
             btnMenu?.setImageBitmap(createTwoDotsBitmap())
+
+            val target = ivAvatar ?: return
+            naturalBreathingAnimator?.cancel()
+            val pvhScaleX = PropertyValuesHolder.ofFloat("scaleX", 1.02f, 1.045f)
+            val pvhScaleY = PropertyValuesHolder.ofFloat("scaleY", 1.02f, 1.045f)
+            val pvhTransY = PropertyValuesHolder.ofFloat("translationY", 0f, -6f)
+            naturalBreathingAnimator = ObjectAnimator.ofPropertyValuesHolder(
+                target, pvhScaleX, pvhScaleY, pvhTransY
+            ).apply {
+                duration = 3800L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+                start()
+            }
         } catch (_: Exception) {
         }
 
@@ -1175,7 +1216,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 lipMouthOpen = true
                 lipStepCounter = 1
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
-                lipSyncHandler.postDelayed(lipSyncRunnable, 390L)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 650L)
             } else {
                 lipMouthOpen = false
                 lipStepCounter = 0
@@ -1308,6 +1349,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
         restoreRecognizerBeepVolumes()
         lipSyncHandler.removeCallbacks(lipSyncRunnable)
+        try {
+            naturalBreathingAnimator?.cancel()
+        } catch (_: Exception) {
+        }
         try {
             speechRecognizer?.destroy()
         } catch (_: Exception) {
