@@ -13,36 +13,27 @@
         android:scaleType="centerCrop"
         android:src="@drawable/thiru_avatar" />
 
-    <FrameLayout
-        android:id="@+id/topHeaderBar"
-        android:layout_width="match_parent"
+    <TextView
+        android:id="@+id/tvStatus"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:background="#00000000"
-        android:paddingStart="14dp"
-        android:paddingTop="74dp"
-        android:paddingEnd="14dp"
-        android:paddingBottom="8dp">
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="74dp"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:text="This is Thiru. How can I help you?"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:textStyle="normal" />
 
-        <TextView
-            android:id="@+id/tvStatus"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="This is Thiru. How can I help you?"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp"
-            android:textStyle="normal" />
-
-        <ImageButton
-            android:id="@+id/btnMenu"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_gravity="end|center_vertical"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Settings" />
-    </FrameLayout>
+    <ImageButton
+        android:id="@+id/btnMenu"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="64dp"
+        android:layout_marginEnd="14dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="Settings" />
 
 </FrameLayout>
