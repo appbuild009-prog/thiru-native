@@ -12,10 +12,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -140,8 +137,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
+        override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
         enableFullImmersiveBlackScreen()
@@ -154,7 +150,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         btnMenu = findViewById(R.id.btnMenu)
         ivAvatar = findViewById(R.id.ivAvatar)
 
-        tvStatus?.text = "This is Thiru. How can I help you?"
+        tvStatus?.text = ""
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
@@ -213,24 +209,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun createTwoDotsBitmap(): Bitmap {
-        val size = 72
-        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            style = Paint.Style.FILL
-        }
-        canvas.drawCircle(size * 0.5f, size * 0.36f, 5.2f, paint)
-        canvas.drawCircle(size * 0.5f, size * 0.64f, 5.2f, paint)
-        return bmp
-    }
-
     private fun setupAvatarAndBluetoothUi() {
         try {
             ivAvatar?.setImageResource(R.drawable.thiru_avatar)
             ivAvatar?.alpha = 1.0f
-            btnMenu?.setImageBitmap(createTwoDotsBitmap())
+            btnMenu?.setImageDrawable(null)
 
             val target = ivAvatar ?: return
             naturalBreathingAnimator?.cancel()
@@ -365,7 +348,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         4 -> {
                             val greeting = "This is Thiru. How can I help you?"
                             updateState(
-                                status = greeting,
+                                status = "",
                                 result = greeting,
                                 speakText = greeting
                             )
@@ -435,7 +418,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         } else if (!hasSpokenWelcome) {
             updateState(
-                status = "This is Thiru. How can I help you?",
+                status = "",
                 result = "",
                 speakText = null
             )
@@ -492,7 +475,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                     startCommandListeningSafely()
                                 } else {
                                     if (!isListening) {
-                                        tvStatus?.text = "This is Thiru. How can I help you?"
+                                        tvStatus?.text = ""
                                     }
                                     scheduleAutoWakeListening(900L)
                                 }
@@ -573,7 +556,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
         restoreRecognizerBeepVolumes()
         val alertReply = "This is Thiru. How can I help you?"
-        tvStatus?.text = alertReply
+        tvStatus?.text = ""
         speakSafely(alertReply, utteranceId = "thiru_wake_reply")
     }
 
@@ -666,7 +649,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
 
                     if (userText.isEmpty()) {
-                        tvStatus?.text = "This is Thiru. How can I help you?"
+                        tvStatus?.text = ""
                         scheduleAutoWakeListening(1000L)
                         return
                     }
@@ -771,7 +754,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isWakeListeningMode = false
             if (!isFinishing && !isDestroyed) {
                 if (resetStatus) {
-                    tvStatus?.text = "This is Thiru. How can I help you?"
+                    tvStatus?.text = ""
                 }
                 if (scheduleWakeAfter) {
                     scheduleAutoWakeListening(1000L)
@@ -974,7 +957,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
-        private fun splitMultipleReminderItems(rawInput: String): List<String> {
+
+    private fun splitMultipleReminderItems(rawInput: String): List<String> {
         val splitRegex = Regex(
             """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
         )
