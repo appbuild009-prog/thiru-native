@@ -1,3 +1,4 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/rootLayout"
@@ -17,11 +18,11 @@
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="74dp"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="35dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="This is Thiru. How can I help you?"
+        android:text="Ready"
         android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:textStyle="normal" />
@@ -30,9 +31,9 @@
         android:id="@+id/btnMenu"
         android:layout_width="36dp"
         android:layout_height="36dp"
-        android:layout_gravity="top|end"
+        android:layout_gravity="top|start"
         android:layout_marginTop="64dp"
-        android:layout_marginEnd="14dp"
+        android:layout_marginStart="14dp"
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Settings" />
 
