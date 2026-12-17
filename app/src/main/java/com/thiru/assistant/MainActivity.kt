@@ -27,6 +27,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
@@ -151,6 +152,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         ivAvatar = findViewById(R.id.ivAvatar)
 
         tvStatus?.text = ""
+        tvStatus?.visibility = View.GONE
+        btnMenu?.visibility = View.GONE
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
@@ -214,6 +217,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             ivAvatar?.setImageResource(R.drawable.thiru_avatar)
             ivAvatar?.alpha = 1.0f
             btnMenu?.setImageDrawable(null)
+            btnMenu?.visibility = View.GONE
+            tvStatus?.visibility = View.GONE
 
             val target = ivAvatar ?: return
             naturalBreathingAnimator?.cancel()
@@ -283,7 +288,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val isBtOn = audioManager?.isBluetoothA2dpOn == true ||
                 audioManager?.isBluetoothScoOn == true
             if (isBtOn && !isListening && !isSpeakingNow) {
-                tvStatus?.text = if (preferredLanguageTag == "en-IN") "Bluetooth Active" else "Bluetooth ಸಕ್ರಿಯ"
+                tvStatus?.text = ""
+                tvStatus?.visibility = View.GONE
             }
         } catch (_: Exception) {
         }
@@ -329,7 +335,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "Language switched to English."
                             }
                             updateState(
-                                status = if (preferredLanguageTag == "kn-IN") "ಸಿದ್ಧವಾಗಿದೆ" else "Ready",
+                                status = "",
                                 result = msg,
                                 speakText = msg
                             )
@@ -366,7 +372,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 }
                             }
                             updateState(
-                                status = if (preferredLanguageTag == "en-IN") "Reminders (${notes.size})" else "ರಿಮೈಂಡರ್ (${notes.size})",
+                                status = "",
                                 result = spoken,
                                 speakText = spoken
                             )
@@ -380,7 +386,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ."
                             }
                             updateState(
-                                status = if (preferredLanguageTag == "en-IN") "Cleared" else "ಕ್ಲಿಯರ್ ಆಗಿದೆ",
+                                status = "",
                                 result = clearedMsg,
                                 speakText = clearedMsg
                             )
@@ -409,7 +415,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 ?.takeIf { it.isNotBlank() }
                 ?: "Reminder: $triggeredAlert"
             updateState(
-                status = if (preferredLanguageTag == "en-IN") "Reminder Alert" else "ರಿಮೈಂಡರ್ ಅಲರ್ಟ್",
+                status = "",
                 result = triggeredAlert,
                 speakText = if (speakImmediately) spoken else null
             )
@@ -476,6 +482,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 } else {
                                     if (!isListening) {
                                         tvStatus?.text = ""
+                                        tvStatus?.visibility = View.GONE
                                     }
                                     scheduleAutoWakeListening(900L)
                                 }
@@ -557,13 +564,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         restoreRecognizerBeepVolumes()
         val alertReply = "This is Thiru. How can I help you?"
         tvStatus?.text = ""
+        tvStatus?.visibility = View.GONE
         speakSafely(alertReply, utteranceId = "thiru_wake_reply")
     }
 
     private fun setupSpeechRecognizerSafely() {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                tvStatus?.text = if (preferredLanguageTag == "en-IN") "Unavailable" else "ಲಭ್ಯವಿಲ್ಲ"
+                tvStatus?.text = ""
+                tvStatus?.visibility = View.GONE
                 return
             }
 
@@ -577,7 +586,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     isListening = true
                     mainHandler.postDelayed({ restoreRecognizerBeepVolumes() }, 450L)
                     if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
+                        tvStatus?.text = ""
+                        tvStatus?.visibility = View.GONE
                     }
                 }
 
@@ -585,7 +595,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (isFinishing || isDestroyed) return
                     restoreRecognizerBeepVolumes()
                     if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Speak now..." else "ಮಾತನಾಡಿ..."
+                        tvStatus?.text = ""
+                        tvStatus?.visibility = View.GONE
                     }
                 }
 
@@ -598,7 +609,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     isListening = false
                     restoreRecognizerBeepVolumes()
                     if (!isWakeListeningMode) {
-                        tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
+                        tvStatus?.text = ""
+                        tvStatus?.visibility = View.GONE
                     }
                 }
 
@@ -615,17 +627,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         return
                     }
 
-                    val errorMsg = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH -> if (preferredLanguageTag == "en-IN") "Didn't catch that, try again." else "ಮಾತು ಸ್ಪಷ್ಟವಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> if (preferredLanguageTag == "en-IN") "No speech heard." else "ಯಾವುದೇ ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ."
-                        SpeechRecognizer.ERROR_NETWORK,
-                        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> if (preferredLanguageTag == "en-IN") "Network issue." else "ನೆಟ್‌ವರ್ಕ್ ಸಮಸ್ಯೆ ಇದೆ."
-                        SpeechRecognizer.ERROR_AUDIO -> if (preferredLanguageTag == "en-IN") "Audio issue." else "ಆಡಿಯೋ ಸಮಸ್ಯೆ ಇದೆ."
-                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> if (preferredLanguageTag == "en-IN") "Please wait a moment." else "ಸ್ವಲ್ಪ ತಡೆದು ಪ್ರಯತ್ನಿಸಿ."
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> if (preferredLanguageTag == "en-IN") "Allow mic permission." else "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನೀಡಿ."
-                        else -> if (preferredLanguageTag == "en-IN") "Try again." else "ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
-                    }
-                    tvStatus?.text = errorMsg
+                    tvStatus?.text = ""
+                    tvStatus?.visibility = View.GONE
                     scheduleAutoWakeListening(1100L)
                 }
 
@@ -650,11 +653,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                     if (userText.isEmpty()) {
                         tvStatus?.text = ""
+                        tvStatus?.visibility = View.GONE
                         scheduleAutoWakeListening(1000L)
                         return
                     }
 
-                    tvStatus?.text = if (preferredLanguageTag == "en-IN") "Thinking..." else "ಯೋಚಿಸುತ್ತಿದೆ..."
+                    tvStatus?.text = ""
+                    tvStatus?.visibility = View.GONE
                     processUserQueryWithAiBrain(userText)
                 }
 
@@ -675,7 +680,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onEvent(eventType: Int, params: Bundle?) {}
             })
         } catch (_: Exception) {
-            tvStatus?.text = if (preferredLanguageTag == "en-IN") "Unavailable" else "ಲಭ್ಯವಿಲ್ಲ"
+            tvStatus?.text = ""
+            tvStatus?.visibility = View.GONE
         }
     }
 
@@ -729,7 +735,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             isWakeListeningMode = false
             isListening = true
-            tvStatus?.text = if (preferredLanguageTag == "en-IN") "Listening..." else "ಕೇಳುತ್ತಿದೆ..."
+            tvStatus?.text = ""
+            tvStatus?.visibility = View.GONE
             speechRecognizer?.startListening(intent)
         } catch (_: Exception) {
             restoreRecognizerBeepVolumes()
@@ -755,6 +762,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (!isFinishing && !isDestroyed) {
                 if (resetStatus) {
                     tvStatus?.text = ""
+                    tvStatus?.visibility = View.GONE
                 }
                 if (scheduleWakeAfter) {
                     scheduleAutoWakeListening(1000L)
@@ -1186,7 +1194,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
         updateState(
-            status = if (preferredLanguageTag == "en-IN") "Speaking..." else "ಮಾತನಾಡುತ್ತಿದೆ...",
+            status = "",
             result = reply,
             speakText = reply
         )
@@ -1287,7 +1295,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun updateState(status: String, result: String, speakText: String?) {
         if (isFinishing || isDestroyed) return
-        tvStatus?.text = status
+        tvStatus?.text = ""
+        tvStatus?.visibility = View.GONE
         if (!speakText.isNullOrBlank()) {
             speakSafely(speakText)
         }
