@@ -2,8 +2,6 @@ package com.thiru.assistant
 
 import android.Manifest
 import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
-import android.animation.ValueAnimator
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -21,7 +19,6 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.AlarmClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -32,7 +29,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowManager
-import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.PopupMenu
@@ -89,6 +85,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private val lipSyncRunnable = object : Runnable {
         override fun run() {
             if (!isSpeakingNow || isFinishing || isDestroyed) {
+                ivAvatar?.scaleX = 1.0f
+                ivAvatar?.scaleY = 1.0f
+                ivAvatar?.translationY = 0f
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
                 lipMouthOpen = false
                 lipStepCounter = 0
@@ -96,14 +95,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
             lipStepCounter++
             lipMouthOpen = !lipMouthOpen
+            ivAvatar?.scaleX = 1.0f
+            ivAvatar?.scaleY = 1.0f
+            ivAvatar?.translationY = 0f
             ivAvatar?.setImageResource(
                 if (lipMouthOpen) R.drawable.thiru_avatar_talk else R.drawable.thiru_avatar
             )
-            val delayMs = when {
-                lipStepCounter % 3 == 0 -> 780L
-                lipMouthOpen -> 660L
-                else -> 620L
-            }
+            val delayMs = if (lipMouthOpen) 260L else 220L
             lipSyncHandler.postDelayed(this, delayMs)
         }
     }
@@ -215,25 +213,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun setupAvatarAndBluetoothUi() {
         try {
-            ivAvatar?.setImageResource(R.drawable.thiru_avatar)
-            ivAvatar?.alpha = 1.0f
+            naturalBreathingAnimator?.cancel()
+            naturalBreathingAnimator = null
+            ivAvatar?.apply {
+                scaleX = 1.0f
+                scaleY = 1.0f
+                translationY = 0f
+                alpha = 1.0f
+                setImageResource(R.drawable.thiru_avatar)
+            }
             btnMenu?.visibility = View.VISIBLE
             tvStatus?.visibility = View.GONE
-
-            val target = ivAvatar ?: return
-            naturalBreathingAnimator?.cancel()
-            val pvhScaleX = PropertyValuesHolder.ofFloat("scaleX", 1.02f, 1.045f)
-            val pvhScaleY = PropertyValuesHolder.ofFloat("scaleY", 1.02f, 1.045f)
-            val pvhTransY = PropertyValuesHolder.ofFloat("translationY", 0f, -6f)
-            naturalBreathingAnimator = ObjectAnimator.ofPropertyValuesHolder(
-                target, pvhScaleX, pvhScaleY, pvhTransY
-            ).apply {
-                duration = 3800L
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
-                start()
-            }
         } catch (_: Exception) {
         }
 
@@ -316,11 +306,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val isEn = preferredLanguageTag == "en-IN"
                 popup.menu.add(0, 1, 0, if (isEn) "Speak / Listen" else "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
                 popup.menu.add(0, 2, 1, if (isEn) "Language: English (ಕನ್ನಡ)" else "Language: ಕನ್ನಡ (English)")
-                popup.menu.add(0, 7, 2, if (isEn) "Alarm" else "ಅಲಾರ್ಮ್")
-                popup.menu.add(0, 3, 3, if (isEn) "Permissions & Settings" else "Permissions & App Settings")
-                popup.menu.add(0, 4, 4, if (isEn) "Greeting Voice" else "ಸ್ವಾಗತ ಧ್ವನಿ")
-                popup.menu.add(0, 5, 5, if (isEn) "List Reminders" else "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
-                popup.menu.add(0, 6, 6, if (isEn) "Delete All Reminders" else "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                popup.menu.add(0, 3, 2, if (isEn) "Permissions & Settings" else "Permissions & App Settings")
+                popup.menu.add(0, 4, 3, if (isEn) "Greeting Voice" else "ಸ್ವಾಗತ ಧ್ವನಿ")
+                popup.menu.add(0, 5, 4, if (isEn) "List Reminders" else "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
+                popup.menu.add(0, 6, 5, if (isEn) "Delete All Reminders" else "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
@@ -340,15 +329,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 result = msg,
                                 speakText = msg
                             )
-                            true
-                        }
-                        7 -> {
-                            try {
-                                startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                })
-                            } catch (_: Exception) {
-                            }
                             true
                         }
                         3 -> {
@@ -1214,11 +1194,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         isSpeakingNow = active
         lipSyncHandler.removeCallbacks(lipSyncRunnable)
         try {
+            ivAvatar?.scaleX = 1.0f
+            ivAvatar?.scaleY = 1.0f
+            ivAvatar?.translationY = 0f
             if (active) {
                 lipMouthOpen = true
                 lipStepCounter = 1
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar_talk)
-                lipSyncHandler.postDelayed(lipSyncRunnable, 650L)
+                lipSyncHandler.postDelayed(lipSyncRunnable, 260L)
             } else {
                 lipMouthOpen = false
                 lipStepCounter = 0
