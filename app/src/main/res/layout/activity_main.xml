@@ -37,8 +37,7 @@
         android:background="?attr/selectableItemBackgroundBorderless"
         android:contentDescription="Settings"
         android:padding="8dp"
-        android:src="@drawable/ic_thiru_dots"
-        android:tint="#FFFFFF"
+        android:src="@android:drawable/ic_menu_more"
         android:visibility="visible" />
 
 </FrameLayout>
