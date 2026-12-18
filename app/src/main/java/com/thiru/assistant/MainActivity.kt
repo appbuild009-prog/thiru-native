@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.AlarmClock
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -153,7 +154,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
         tvStatus?.text = ""
         tvStatus?.visibility = View.GONE
-        btnMenu?.visibility = View.GONE
+        btnMenu?.visibility = View.VISIBLE
 
         audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         setupAvatarAndBluetoothUi()
@@ -216,8 +217,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             ivAvatar?.setImageResource(R.drawable.thiru_avatar)
             ivAvatar?.alpha = 1.0f
-            btnMenu?.setImageDrawable(null)
-            btnMenu?.visibility = View.GONE
+            btnMenu?.visibility = View.VISIBLE
             tvStatus?.visibility = View.GONE
 
             val target = ivAvatar ?: return
@@ -316,10 +316,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 val isEn = preferredLanguageTag == "en-IN"
                 popup.menu.add(0, 1, 0, if (isEn) "Speak / Listen" else "ಮಾತನಾಡಿ / ಕೇಳಿಸಿಕೊಳ್ಳಿ")
                 popup.menu.add(0, 2, 1, if (isEn) "Language: English (ಕನ್ನಡ)" else "Language: ಕನ್ನಡ (English)")
-                popup.menu.add(0, 3, 2, if (isEn) "Permissions & Settings" else "Permissions & App Settings")
-                popup.menu.add(0, 4, 3, if (isEn) "Greeting Voice" else "ಸ್ವಾಗತ ಧ್ವನಿ")
-                popup.menu.add(0, 5, 4, if (isEn) "List Reminders" else "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
-                popup.menu.add(0, 6, 5, if (isEn) "Delete All Reminders" else "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
+                popup.menu.add(0, 7, 2, if (isEn) "Alarm" else "ಅಲಾರ್ಮ್")
+                popup.menu.add(0, 3, 3, if (isEn) "Permissions & Settings" else "Permissions & App Settings")
+                popup.menu.add(0, 4, 4, if (isEn) "Greeting Voice" else "ಸ್ವಾಗತ ಧ್ವನಿ")
+                popup.menu.add(0, 5, 5, if (isEn) "List Reminders" else "ರಿಮೈಂಡರ್ ಲಿಸ್ಟ್ ಕೇಳು")
+                popup.menu.add(0, 6, 6, if (isEn) "Delete All Reminders" else "ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್")
                 popup.setOnMenuItemClickListener { item ->
                     when (item.itemId) {
                         1 -> {
@@ -339,6 +340,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 result = msg,
                                 speakText = msg
                             )
+                            true
+                        }
+                        7 -> {
+                            try {
+                                startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                })
+                            } catch (_: Exception) {
+                            }
                             true
                         }
                         3 -> {
@@ -770,7 +780,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
     }
-        private fun requestAudioFocusSafely() {
+
+    private fun requestAudioFocusSafely() {
         try {
             val manager = audioManager ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -808,8 +819,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-
-    private fun processUserQueryWithAiBrain(userText: String) {
+        private fun processUserQueryWithAiBrain(userText: String) {
         val normalizedLower = userText.lowercase(Locale.ROOT).trim()
         val isWakeOnly = normalizedLower in setOf(
             "hey thiru", "hey hi thiru", "hi hey thiru", "hi thiru",
