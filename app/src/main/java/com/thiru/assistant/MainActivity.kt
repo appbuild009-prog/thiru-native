@@ -231,46 +231,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun muteRecognizerBeepWithoutVibrate() {
-        try {
-            if (isBeepMuted) return
-            val am = audioManager ?: return
-            savedMusicVolume = am.getStreamVolume(AudioManager.STREAM_MUSIC)
-            savedSystemVolume = am.getStreamVolume(AudioManager.STREAM_SYSTEM)
-            savedNotificationVolume = am.getStreamVolume(AudioManager.STREAM_NOTIFICATION)
-
-            if (savedMusicVolume > 0) {
-                am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, 0)
-            }
-            if (savedSystemVolume > 0) {
-                am.setStreamVolume(AudioManager.STREAM_SYSTEM, 0, 0)
-            }
-            if (savedNotificationVolume > 0) {
-                am.setStreamVolume(AudioManager.STREAM_NOTIFICATION, 0, 0)
-            }
-            isBeepMuted = true
-        } catch (_: Exception) {
-        }
+        // ಫೋನ್ ವಾಲ್ಯೂಮ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಬದಲಾಯಿಸಬಾರದು
     }
 
     private fun restoreRecognizerBeepVolumes() {
-        try {
-            if (!isBeepMuted) return
-            val am = audioManager ?: return
-            if (savedMusicVolume >= 0) {
-                am.setStreamVolume(AudioManager.STREAM_MUSIC, savedMusicVolume, 0)
-            }
-            if (savedSystemVolume >= 0) {
-                am.setStreamVolume(AudioManager.STREAM_SYSTEM, savedSystemVolume, 0)
-            }
-            if (savedNotificationVolume >= 0) {
-                am.setStreamVolume(AudioManager.STREAM_NOTIFICATION, savedNotificationVolume, 0)
-            }
-            savedMusicVolume = -1
-            savedSystemVolume = -1
-            savedNotificationVolume = -1
-            isBeepMuted = false
-        } catch (_: Exception) {
-        }
+        // ಫೋನ್ ವಾಲ್ಯೂಮ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಬದಲಾಯಿಸಬಾರದು
+    }
+
+    private fun extractCommandAfterWakePhrase(text: String): String {
+        val pattern = Regex(
+            """(?i)\b(?:hey|hi|hello|ok|okay)?\s*,?\s*(?:thiru|tiru|zero|ziru|ತಿರು)\b[\s,:-]*"""
+        )
+        return text.replace(pattern, " ").replace(Regex("""\s+"""), " ").trim()
     }
 
     private fun refreshBluetoothIndicator() {
@@ -633,8 +605,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val userText = matches?.firstOrNull()?.trim().orEmpty()
 
                     if (wasWakeMode) {
-                        if (userText.isNotEmpty() && isWakePhraseDetected(userText.lowercase(Locale.ROOT))) {
-                            onWakePhraseTriggered()
+                        val lower = userText.lowercase(Locale.ROOT)
+                        if (userText.isNotEmpty() && isWakePhraseDetected(lower)) {
+                            val cmd = extractCommandAfterWakePhrase(userText)
+                            val cmdLower = cmd.lowercase(Locale.ROOT)
+                            val isJustWake = cmd.isEmpty() || cmdLower in setOf(
+                                "hey thiru", "hi thiru", "hello thiru", "thiru", "ಹೇ ತಿರು", "ತಿರು"
+                            )
+                            if (isJustWake) {
+                                onWakePhraseTriggered()
+                            } else {
+                                isWakeListeningMode = false
+                                isListening = false
+                                try {
+                                    speechRecognizer?.cancel()
+                                } catch (_: Exception) {
+                                }
+                                processUserQueryWithAiBrain(cmd)
+                            }
                         } else {
                             scheduleAutoWakeListening(1100L)
                         }
