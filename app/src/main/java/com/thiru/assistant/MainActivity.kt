@@ -168,7 +168,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (isListening && !isWakeListeningMode) {
                 stopListeningSafely(resetStatus = true, scheduleWakeAfter = false)
             } else {
-                checkPermissionAndListen(wakeMode = false)
+                cancelAutoWakeListening()
+                stopSpeakingSafely()
+                try {
+                    speechRecognizer?.cancel()
+                } catch (_: Exception) {
+                }
+                isListening = false
+                isWakeListeningMode = false
+                mainHandler.postDelayed({
+                    if (!isFinishing && !isDestroyed) {
+                        checkPermissionAndListen(wakeMode = false)
+                    }
+                }, 150L)
             }
         }
     }
@@ -678,6 +690,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
             }
             isWakeListeningMode = true
             isListening = true
@@ -709,6 +723,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
             }
 
             isWakeListeningMode = false
