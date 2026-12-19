@@ -189,6 +189,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            WakeListeningService.start(this)
+            if (isTtsReady && !isSpeakingNow && !isListening) {
+                scheduleAutoWakeListening(350L)
+            }
+        }
+    }
+
     private fun removeAnySystemActionBarCompletely() {
         try {
             supportActionBar?.hide()
@@ -1031,13 +1041,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         orderIndex: Int,
         totalCount: Int
     ): String? {
+        val now = Calendar.getInstance()
         val cal = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, parsedTime.hour24)
             set(Calendar.MINUTE, parsedTime.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
 
-            if (parsedTime.isTomorrow || before(Calendar.getInstance())) {
+            if (parsedTime.isTomorrow) {
+                add(Calendar.DAY_OF_YEAR, 1)
+            } else if (timeInMillis <= now.timeInMillis) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
             if (orderIndex > 0) {
@@ -1079,9 +1092,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun isRecallQuestion(text: String): Boolean {
         val recallPhrases = listOf(
             "ಏನು ನೆನಪಿದೆ", "ರಿಮೈಂಡರ್ ಏನು", "ರಿಮೈಂಡರ್ ಹೇಳು", "ಎಲ್ಲಾ ರಿಮೈಂಡರ್",
-            "what did i tell", "what i told", "my reminders", "show reminders",
-            "list reminders", "can you remind me now", "remind me now",
-            "what did you remember", "ಏನು ಹೇಳಿದೆ", "can i told", "did i tell"
+            "all reminders", "all reminder", "what did i tell", "what i told",
+            "my reminders", "show reminders", "list reminders", "can you remind me now",
+            "remind me now", "remind me all", "what did you remember", "ಏನು ಹೇಳಿದೆ",
+            "can i told", "did i tell"
         )
         if (containsAny(text, recallPhrases)) return true
 
