@@ -639,19 +639,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
-                    if (isFinishing || isDestroyed) return
-                    if (isWakeListeningMode) {
-                        val partial = partialResults
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
-                            ?.trim()
-                            .orEmpty()
-                        val lower = partial.lowercase(Locale.ROOT)
-                        val hasCommandAfterWake = lower.contains("remind") || lower.contains("ನೆನಪಿಸು") ||
-                            lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") || lower.contains("ಡಿಲೀಟ್")
-                        if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
-                            onWakePhraseTriggered()
-                        }
+                    if (isFinishing || isDestroyed || !isWakeListeningMode) return
+                    val partial = partialResults
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+                        ?.trim()
+                        .orEmpty()
+                    val lower = partial.lowercase(Locale.ROOT)
+                    val hasCommandAfterWake = lower.contains("remind") || lower.contains("ನೆನಪಿಸು") ||
+                        lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") || lower.contains("ಡಿಲೀಟ್")
+                    if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
+                        onWakePhraseTriggered()
                     }
                 }
 
@@ -1003,6 +1001,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
         }
 
+        val spaceTimeMatch = Regex(
+            """\b(\d{1,2})\s+(\d{2})(?:\s*(am|pm|a\.m\.|p\.m\.|ಕ್ಕೆ|ಗಂಟೆ))?\b"""
+        ).find(lowerText)
+        if (spaceTimeMatch != null) {
+            var hour = spaceTimeMatch.groupValues[1].toIntOrNull() ?: return null
+            val minute = spaceTimeMatch.groupValues[2].toIntOrNull() ?: return null
+            val suffix = spaceTimeMatch.groupValues[3].replace(".", "")
+            if (hour in 1..12 && minute in 0..59) {
+                when {
+                    suffix == "pm" && hour in 1..11 -> hour += 12
+                    suffix == "am" && hour == 12 -> hour = 0
+                    (isEveningOrNight || isAfternoon) && hour in 1..11 -> hour += 12
+                }
+                return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+            }
+        }
+
         return null
     }
 
@@ -1083,7 +1098,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             """\b(today|tonight|tomorrow|morning|afternoon|evening|night)\b""",
             """\b(i|you)\s+(should|need to|have to|must|will)\s+(remind\s+me(\s+to)?|remember(\s+to)?|go\s+to\s+remind)?\b""",
             """\b(remind\s+me(\s+to)?|you\s+should\s+remind|should\s+remind|remind(\s+to)?|remember\s+that)\b""",
-            """(ಹೇ\s*ತಿರು|ತಿರು|ಇವತ್ತು|ನಾಳೆ|ಬೆಳಿಗ್ಗೆ|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ರಾತ್ರಿ|ನೆನಪು\s*ಮಾಡು|ನೆನಪಿಸು|ರಿಮೈಂಡ್\s*ಮಾಡು|ರಿಮೈಂಡರ್\s*ಇಡು|ನೆನಪಿಟ್ಟುಕೋ)"""
+            """\b(for|please|kindly|one)\b""",
+            """(ಹೇ\s*ತಿರು|ತಿರು|ಇವತ್ತು|ನಾಳೆ|ಬೆಳಿಗ್ಗೆ|ಮಧ್ಯಾಹ್ನ|ಸಂಜೆ|ರಾತ್ರಿ|ನೆನಪು\s*ಮಾಡು|ನೆನಪಿಸು|ರಿಮೈಂಡ್\s*ಮಾಡು|ರಿಮೈಂಡರ್\s*ಇಡು|ನೆನಪಿಟ್ಟುಕೋ|ದಯವಿಟ್ಟು|ಒಂದು|ಕ್ಕೆ|ಗಂಟೆಗೆ)"""
         )
         for (pat in patterns) {
             cleaned = cleaned.replace(Regex(pat, RegexOption.IGNORE_CASE), " ")
