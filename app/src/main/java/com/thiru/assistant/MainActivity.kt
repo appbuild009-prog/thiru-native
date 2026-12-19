@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val wakeTokens = listOf(
             "hey thiru", "hi thiru", "hello thiru", "ok thiru", "okay thiru",
             "hey tiru", "hi tiru", "hey zero", "hey ziru", "thiru", "tiru", "ziru",
-            "ಹೇ ತಿರು", "ಹಾಯ್ ತಿರು", "ಹಲೋ ತಿರು", "ತಿರು", "remind me", "ನೆನಪಿಸು"
+            "ಹೇ ತಿರು", "ಹಾಯ್ ತಿರು", "ಹಲೋ ತಿರು", "ತಿರು"
         )
         return wakeTokens.any { token ->
             compact == token || compact.startsWith("$token ") || compact.endsWith(" $token") || compact.contains(" $token ")
@@ -645,10 +645,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         val hasCommandAfterWake = lower.contains("remind") || lower.contains("ನೆನಪಿಸು") ||
                             lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") || lower.contains("ಡಿಲೀಟ್")
                         if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
-                            val cleanedOnlyWake = extractCommandAfterWakePhrase(partial)
-                            if (cleanedOnlyWake.isEmpty()) {
-                                onWakePhraseTriggered()
-                            }
+                            onWakePhraseTriggered()
                         }
                     }
                 }
@@ -673,7 +670,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
                 putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
