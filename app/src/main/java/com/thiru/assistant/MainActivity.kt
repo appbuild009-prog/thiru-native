@@ -119,6 +119,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ) { isGranted ->
         if (isFinishing || isDestroyed) return@registerForActivityResult
         if (isGranted) {
+            WakeListeningService.start(this)
             scheduleAutoWakeListening(350L)
         } else {
             val msg = if (preferredLanguageTag == "en-IN") {
@@ -159,6 +160,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setupTopMenu()
         createReminderNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            WakeListeningService.start(this)
+        }
         initTextToSpeechSafely()
         setupSpeechRecognizerSafely()
 
@@ -507,6 +511,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 Manifest.permission.RECORD_AUDIO
             )
             if (permissionStatus == PackageManager.PERMISSION_GRANTED) {
+                WakeListeningService.start(this)
                 if (wakeMode) startWakeWordListeningSafely() else startCommandListeningSafely()
             } else {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -885,7 +890,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        val wantsSaveReminder = containsAny(
+        val hasTimeToken = extractReminderTime(text) != null
+        val wantsSaveReminder = hasTimeToken || containsAny(
             text,
             listOf(
                 "remind me", "you should remind", "should remind", "remind",
@@ -940,7 +946,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val builtInKnowledge = checkBuiltInKnowledge(text)
         if (builtInKnowledge != null) return builtInKnowledge
 
-        return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಕೊನೆಯಲ್ಲಿ 'ನೆನಪಿಸು' ಅಥವಾ 'remind me' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
+        return "\"$rawInput\" ಎಂದು ಹೇಳಿದಿರಿ. ಇದನ್ನು ರಿಮೈಂಡರ್ ಆಗಿ ಉಳಿಸಲು ಸಮಯ ಅಥವಾ 'ನೆನಪಿಸು' ಎಂದು ಸೇರಿಸಿ ಹೇಳಿ."
     }
 
     private fun splitMultipleReminderItems(rawInput: String): List<String> {
@@ -971,11 +977,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
             if (hour !in 1..23 || minute !in 0..59) return null
 
-            when {
-                periodRaw == "pm" && hour in 1..11 -> hour += 12
-                periodRaw == "am" && hour == 12 -> hour = 0
-                periodRaw == "ಗಂಟೆ" && (isEveningOrNight || isAfternoon) && hour in 1..11 -> hour += 12
-                periodRaw == "ಗಂಟೆ" && isMorning && hour == 12 -> hour = 0
+            when (periodRaw) {
+                "pm" -> if (hour in 1..11) hour += 12
+                "am" -> if (hour == 12) hour = 0
+                "ಗಂಟೆ" -> {
+                    if (isEveningOrNight || isAfternoon) {
+                        if (hour in 1..11) hour += 12
+                    } else if (isMorning && hour == 12) {
+                        hour = 0
+                    }
+                }
             }
             return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
         }
