@@ -439,6 +439,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             try {
                 textToSpeech?.language = Locale("kn", "IN")
+                textToSpeech?.setSpeechRate(0.92f)
                 textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         runOnUiThread {
@@ -647,7 +648,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         .orEmpty()
                     val lower = partial.lowercase(Locale.ROOT)
                     val hasCommandAfterWake = lower.contains("remind") || lower.contains("ನೆನಪಿಸು") ||
-                        lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") || lower.contains("ಡಿಲೀಟ್")
+                        lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") ||
+                        lower.contains("ಡಿಲೀಟ್") || lower.contains("should") || lower.contains("am") ||
+                        lower.contains("pm") || lower.contains("movie") || lower.contains("become") ||
+                        lower.contains("go")
                     if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
                         onWakePhraseTriggered()
                     }
@@ -673,11 +677,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4500L)
             }
             isWakeListeningMode = true
             isListening = true
@@ -709,8 +713,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4500L)
+                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4500L)
             }
 
             isWakeListeningMode = false
