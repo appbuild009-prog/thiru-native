@@ -485,7 +485,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
-                                scheduleAutoWakeListening(550L)
+                                scheduleAutoWakeListening(650L)
                             }
                         }
                     }
@@ -508,11 +508,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             } catch (_: Exception) {
                 isTtsReady = false
-                scheduleAutoWakeListening(550L)
+                scheduleAutoWakeListening(650L)
             }
         } else {
             isTtsReady = false
-            scheduleAutoWakeListening(550L)
+            scheduleAutoWakeListening(650L)
         }
     }
         private fun checkPermissionAndListen(wakeMode: Boolean) {
@@ -528,7 +528,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } catch (_: Exception) {
-            scheduleAutoWakeListening(600L)
+            scheduleAutoWakeListening(750L)
         }
     }
 
@@ -599,13 +599,18 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     isListening = false
                     isWakeListeningMode = false
 
+                    val retryDelay = when (error) {
+                        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> 1000L
+                        SpeechRecognizer.ERROR_NO_MATCH,
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 750L
+                        else -> 650L
+                    }
                     if (wasWakeMode) {
-                        val retryDelay = if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 900L else 450L
                         scheduleAutoWakeListening(retryDelay)
                         return
                     }
 
-                    scheduleAutoWakeListening(550L)
+                    scheduleAutoWakeListening(retryDelay)
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -636,13 +641,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 processUserQueryWithAiBrain(cmd)
                             }
                         } else {
-                            scheduleAutoWakeListening(450L)
+                            scheduleAutoWakeListening(650L)
                         }
                         return
                     }
 
                     if (userText.isEmpty()) {
-                        scheduleAutoWakeListening(500L)
+                        scheduleAutoWakeListening(650L)
                         return
                     }
 
@@ -661,7 +666,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") ||
                         lower.contains("ಡಿಲೀಟ್") || lower.contains("should") || lower.contains("am") ||
                         lower.contains("pm") || lower.contains("movie") || lower.contains("become") ||
-                        lower.contains("go")
+                        lower.contains("go") || lower.contains("can you") || lower.contains("drink")
                     if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
                         onWakePhraseTriggered()
                     }
@@ -677,8 +682,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun startWakeWordListeningSafely() {
         if (isFinishing || isDestroyed || isSpeakingNow || isListening) return
+        cancelAutoWakeListening()
         try {
             muteRecognizerBeepWithoutVibrate()
+            try {
+                speechRecognizer?.cancel()
+            } catch (_: Exception) {
+            }
             if (speechRecognizer == null) {
                 setupSpeechRecognizerSafely()
             }
@@ -700,7 +710,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             restoreRecognizerBeepVolumes()
             isWakeListeningMode = false
             isListening = false
-            scheduleAutoWakeListening(600L)
+            scheduleAutoWakeListening(750L)
         }
     }
 
@@ -710,6 +720,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             stopSpeakingSafely()
             muteRecognizerBeepWithoutVibrate()
             refreshBluetoothIndicator()
+            try {
+                speechRecognizer?.cancel()
+            } catch (_: Exception) {
+            }
 
             if (speechRecognizer == null) {
                 setupSpeechRecognizerSafely()
@@ -737,7 +751,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isListening = false
             isWakeListeningMode = false
             setSpeakingAnimationState(active = false, isReminderAlert = false)
-            scheduleAutoWakeListening(600L)
+            scheduleAutoWakeListening(750L)
         }
     }
 
@@ -759,7 +773,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     tvStatus?.visibility = View.GONE
                 }
                 if (scheduleWakeAfter) {
-                    scheduleAutoWakeListening(500L)
+                    scheduleAutoWakeListening(550L)
                 }
             }
         }
@@ -977,6 +991,23 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val isAfternoon = containsAny(lowerText, listOf("afternoon", "ಮಧ್ಯಾಹ್ನ"))
         val isMorning = containsAny(lowerText, listOf("morning", "ಬೆಳಿಗ್ಗೆ"))
 
+        // ASR ನಡುವೆ ಸ್ಪೇಸ್ ಬರುವ `1 2:00` / `1 2:35 AM` ಅನ್ನು ಸರಿಪಡಿಸಿ ಓದುವುದು
+        val splitHourColonMatch = Regex(
+            """\b(1)\s+(2)\s*:\s*(\d{2})\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b"""
+        ).find(lowerText)
+        if (splitHourColonMatch != null) {
+            var hour = 12
+            val minute = splitHourColonMatch.groupValues[3].toIntOrNull() ?: 0
+            val periodRaw = splitHourColonMatch.groupValues[4].replace(Regex("""[\s.]"""), "")
+            if (minute in 0..59) {
+                when (periodRaw) {
+                    "am" -> hour = 0
+                    "pm" -> hour = 12
+                }
+                return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+            }
+        }
+
         val explicitMatch = Regex(
             """\b(\d{1,2})(?:\s*[:.]\s*(\d{2})|\s+(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b"""
         ).find(lowerText)
@@ -1111,8 +1142,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             """\b(he|hey|hi|hello|ok|okay|bro|listen clearly)\s*[,\.\-]?\s*(thiru|tiru)\b""",
             """\b(he|hey|hi|hello|ok|okay|bro)\b""",
             """\b(thiru|tiru)\b""",
-            """\b(in|at|around|by|before|after)\s+\d{1,2}(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b""",
-            """\b\d{1,2}(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b""",
+            """\b(can|could|would)\s+you\b""",
+            """\b(in|at|around|by|before|after)\s+(?:1\s+2|\d{1,2})(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b""",
+            """\b(?:1\s+2|\d{1,2})(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b""",
             """\b(today|tonight|tomorrow|morning|afternoon|evening|night)\b""",
             """\b(i|you)\s+(should|need to|have to|must|will)\s+(remind\s+me(\s+to)?|remember(\s+to)?|go\s+to\s+remind)?\b""",
             """\b(remind\s+me(\s+to)?|you\s+should\s+remind|should\s+remind|remind(\s+to)?|remember\s+that)\b""",
@@ -1338,7 +1370,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
-            scheduleAutoWakeListening(500L)
+            scheduleAutoWakeListening(550L)
         }
     }
 
