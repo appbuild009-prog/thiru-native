@@ -318,7 +318,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-        private fun scheduleAutoWakeListening(delayMs: Long = 350L) {
+        private fun scheduleAutoWakeListening(delayMs: Long = 300L) {
         mainHandler.removeCallbacks(autoWakeRestartRunnable)
         if (isFinishing || isDestroyed || isSpeakingNow) return
         val hasMic = ContextCompat.checkSelfPermission(
@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
-                                scheduleAutoWakeListening(400L)
+                                scheduleAutoWakeListening(350L)
                             }
                         }
                     }
@@ -544,11 +544,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
             } catch (_: Exception) {
                 isTtsReady = false
-                scheduleAutoWakeListening(400L)
+                scheduleAutoWakeListening(350L)
             }
         } else {
             isTtsReady = false
-            scheduleAutoWakeListening(400L)
+            scheduleAutoWakeListening(350L)
         }
     }
         private fun checkPermissionAndListen(wakeMode: Boolean) {
@@ -564,7 +564,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } catch (_: Exception) {
-            scheduleAutoWakeListening(450L)
+            scheduleAutoWakeListening(400L)
         }
     }
 
@@ -578,6 +578,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return wakeTokens.any { token ->
             compact == token || compact.startsWith("$token ") || compact.endsWith(" $token") || compact.contains(" $token ")
         }
+    }
+
+    private fun hasInlineCommandTokens(textLower: String): Boolean {
+        val tokens = listOf(
+            "remind", "reminder", "ನೆನಪಿಸು", "ನೆನಪು", "ರಿಮೈಂಡ್", "ರಿಮೈಂಡರ್",
+            "time", "ಸಮಯ", "delete", "ಡಿಲೀಟ್", "should", "am", "pm",
+            "tomorrow", "ನಾಳೆ", "today", "ಇವತ್ತು", "evening", "ಸಂಜೆ",
+            "morning", "ಬೆಳಿಗ್ಗೆ", "night", "ರಾತ್ರಿ", "can you", "could you"
+        )
+        return tokens.any { textLower.contains(it) }
     }
 
     private fun onWakePhraseTriggered() {
@@ -596,7 +606,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speakSafely(alertReply, utteranceId = "thiru_wake_reply")
     }
 
-    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 650L) {
+    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 550L) {
         cancelAutoWakeListening()
         isListening = false
         isWakeListeningMode = false
@@ -669,14 +679,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         consecutiveRecognizerErrors >= 3
                     ) {
                         consecutiveRecognizerErrors = 0
-                        recreateSpeechRecognizerAndListen(wasWakeMode, 650L)
+                        recreateSpeechRecognizerAndListen(wasWakeMode, 600L)
                         return
                     }
 
                     val retryDelay = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 300L
-                        else -> 400L
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 280L
+                        else -> 350L
                     }
                     scheduleAutoWakeListening(retryDelay)
                 }
@@ -711,13 +721,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 processUserQueryWithAiBrain(cmd)
                             }
                         } else {
-                            scheduleAutoWakeListening(300L)
+                            scheduleAutoWakeListening(280L)
                         }
                         return
                     }
 
                     if (userText.isEmpty()) {
-                        scheduleAutoWakeListening(350L)
+                        scheduleAutoWakeListening(300L)
                         return
                     }
 
@@ -732,12 +742,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         ?.trim()
                         .orEmpty()
                     val lower = partial.lowercase(Locale.ROOT)
-                    val hasCommandAfterWake = lower.contains("remind") || lower.contains("ನೆನಪಿಸು") ||
-                        lower.contains("time") || lower.contains("ಸಮಯ") || lower.contains("delete") ||
-                        lower.contains("ಡಿಲೀಟ್") || lower.contains("should") || lower.contains("am") ||
-                        lower.contains("pm") || lower.contains("movie") || lower.contains("become") ||
-                        lower.contains("go") || lower.contains("can you") || lower.contains("drink")
-                    if (!hasCommandAfterWake && partial.isNotEmpty() && isWakePhraseDetected(lower)) {
+                    if (partial.isNotEmpty() && isWakePhraseDetected(lower) && !hasInlineCommandTokens(lower)) {
                         onWakePhraseTriggered()
                     }
                 }
@@ -786,7 +791,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isWakeListeningMode = false
             isListening = false
             setListeningAnimationState(false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 650L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 600L)
         }
     }
 
@@ -817,7 +822,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isWakeListeningMode = false
             setListeningAnimationState(false)
             setSpeakingAnimationState(active = false, isReminderAlert = false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 650L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 600L)
         }
     }
 
@@ -840,7 +845,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     tvStatus?.visibility = View.GONE
                 }
                 if (scheduleWakeAfter) {
-                    scheduleAutoWakeListening(350L)
+                    scheduleAutoWakeListening(300L)
                 }
             }
         }
@@ -1084,7 +1089,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val minute = minuteStr.toIntOrNull() ?: 0
             val periodRaw = explicitMatch.groupValues[4].replace(Regex("""[\s.]"""), "")
 
-            // 360 ರೀತಿಯ ತಪ್ಪು ಅಂಕಿಗಳನ್ನು (ಅವಧಿ ಇಲ್ಲದೆ 23 ಮೀರಿದರೆ) ತಿರಸ್ಕರಿಸುವುದು
             if (periodRaw.isEmpty() && hour > 23) return null
             if (hour !in 1..23 || minute !in 0..59) return null
 
@@ -1450,7 +1454,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
-            scheduleAutoWakeListening(350L)
+            scheduleAutoWakeListening(300L)
         }
     }
 
