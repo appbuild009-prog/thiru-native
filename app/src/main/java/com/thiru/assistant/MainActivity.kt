@@ -364,11 +364,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             } else {
                                 "Language switched to English."
                             }
-                            updateState(
-                                status = "",
-                                result = msg,
-                                speakText = msg
-                            )
+                            updateState(status = "", result = msg, speakText = msg)
                             true
                         }
                         3 -> {
@@ -383,11 +379,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         }
                         4 -> {
                             val greeting = "This is Thiru. How can I help you?"
-                            updateState(
-                                status = "",
-                                result = greeting,
-                                speakText = greeting
-                            )
+                            updateState(status = "", result = greeting, speakText = greeting)
                             true
                         }
                         5 -> {
@@ -395,17 +387,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             val spoken = if (notes.isEmpty()) {
                                 if (preferredLanguageTag == "en-IN") "No reminders saved yet." else "ಈಗ ಯಾವುದೇ ರಿಮೈಂಡರ್ ಸೇವ್ ಆಗಿಲ್ಲ."
                             } else {
-                                if (preferredLanguageTag == "en-IN") {
-                                    "Your reminders: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
-                                } else {
-                                    "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: " + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
-                                }
+                                val prefix = if (preferredLanguageTag == "en-IN") "Your reminders: " else "ನಿಮ್ಮ ರಿಮೈಂಡರ್‌ಗಳು: "
+                                prefix + notes.mapIndexed { i, n -> "${i + 1}. $n" }.joinToString(", ")
                             }
-                            updateState(
-                                status = "",
-                                result = spoken,
-                                speakText = spoken
-                            )
+                            updateState(status = "", result = spoken, speakText = spoken)
                             true
                         }
                         6 -> {
@@ -415,11 +400,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             } else {
                                 "ಎಲ್ಲಾ ರಿಮೈಂಡರ್‌ಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಲಾಗಿದೆ."
                             }
-                            updateState(
-                                status = "",
-                                result = clearedMsg,
-                                speakText = clearedMsg
-                            )
+                            updateState(status = "", result = clearedMsg, speakText = clearedMsg)
                             true
                         }
                         else -> false
@@ -453,11 +434,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 setSpeakingAnimationState(active = true, isReminderAlert = true)
             }
         } else if (!hasSpokenWelcome) {
-            updateState(
-                status = "",
-                result = "",
-                speakText = null
-            )
+            updateState(status = "", result = "", speakText = null)
         }
     }
 
@@ -543,8 +520,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     speakSafely(spoken)
                 } else if (!hasSpokenWelcome) {
                     hasSpokenWelcome = true
-                    val greeting = "This is Thiru. How can I help you?"
-                    speakSafely(greeting)
+                    speakSafely("This is Thiru. How can I help you?")
                 } else {
                     scheduleAutoWakeListening(180L)
                 }
@@ -612,10 +588,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
         restoreRecognizerBeepVolumes()
-        val alertReply = "This is Thiru. How can I help you?"
         tvStatus?.text = ""
         tvStatus?.visibility = View.GONE
-        speakSafely(alertReply, utteranceId = "thiru_wake_reply")
+        speakSafely("This is Thiru. How can I help you?", utteranceId = "thiru_wake_reply")
     }
 
     private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 350L) {
@@ -669,7 +644,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
-
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
@@ -774,10 +748,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun buildRecognizerIntent(farField: Boolean): Intent {
         return Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
@@ -884,11 +855,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 manager.requestAudioFocus(req)
             } else {
                 @Suppress("DEPRECATION")
-                manager.requestAudioFocus(
-                    null,
-                    AudioManager.STREAM_MUSIC,
-                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-                )
+                manager.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             }
         } catch (_: Exception) {
         }
@@ -913,8 +880,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             "hello thiru", "thiru", "ಹೇ ತಿರು", "ಹೇ ಹಾಯ್ ತಿರು", "ತಿರು"
         )
         if (isWakeOnly) {
-            val greeting = "This is Thiru. How can I help you?"
-            deliverReply(userText, greeting)
+            deliverReply(userText, "This is Thiru. How can I help you?")
             return
         }
 
@@ -945,15 +911,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun trySolveMath(text: String): String? {
         val normalized = text
-            .replace("plus", "+")
-            .replace("ಕೂಡು", "+")
-            .replace("minus", "-")
-            .replace("ಕಳೆ", "-")
-            .replace("into", "*")
-            .replace("times", "*")
-            .replace("ಗುಣಿಸು", "*")
-            .replace("divided by", "/")
-            .replace("ಭಾಗಿಸು", "/")
+            .replace("plus", "+").replace("ಕೂಡು", "+")
+            .replace("minus", "-").replace("ಕಳೆ", "-")
+            .replace("into", "*").replace("times", "*").replace("ಗುಣಿಸು", "*")
+            .replace("divided by", "/").replace("ಭಾಗಿಸು", "/")
 
         val match = Regex("""(\d+(?:\.\d+)?)\s*([+\-*/])\s*(\d+(?:\.\d+)?)""").find(normalized)
             ?: return null
@@ -984,11 +945,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 "ಸರಿ, ಹಳೆಯ ಎಲ್ಲಾ ರಿಮೈಂಡರ್ ಮತ್ತು ಟಿಪ್ಪಣಿಗಳನ್ನು ಡಿಲೀಟ್ ಮಾಡಿದ್ದೇನೆ."
             } else {
                 val removed = deleteLastMemoryNote()
-                if (removed == null) {
-                    "ಡಿಲೀಟ್ ಮಾಡಲು ಯಾವುದೇ ರಿಮೈಂಡರ್ ಇಲ್ಲ."
-                } else {
-                    "ಸರಿ, ಈ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್ ಮಾಡಿದ್ದೇನೆ: $removed."
-                }
+                if (removed == null) "ಡಿಲೀಟ್ ಮಾಡಲು ಯಾವುದೇ ರಿಮೈಂಡರ್ ಇಲ್ಲ." else "ಸರಿ, ಈ ರಿಮೈಂಡರ್ ಡಿಲೀಟ್ ಮಾಡಿದ್ದೇನೆ: $removed."
             }
         }
 
@@ -1027,12 +984,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val itemLower = rawItems.getOrElse(idx) { rawInput }.lowercase(Locale.ROOT)
                     val timeForItem = extractReminderTime(itemLower) ?: fallbackTime
                     val label = if (timeForItem != null) {
-                        scheduleSingleReminderAlarm(
-                            parsedTime = timeForItem,
-                            reminderMessage = cleanedNote,
-                            orderIndex = idx,
-                            totalCount = cleanedItems.size
-                        )
+                        scheduleSingleReminderAlarm(timeForItem, cleanedNote, idx, cleanedItems.size)
                     } else {
                         null
                     }
@@ -1054,9 +1006,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (customLearnedAnswer != null) return customLearnedAnswer
 
         val matchedNote = findRelevantSavedNote(text)
-        if (matchedNote != null) {
-            return "ನಿಮ್ಮ ರಿಮೈಂಡರ್ ಪ್ರಕಾರ: $matchedNote."
-        }
+        if (matchedNote != null) return "ನಿಮ್ಮ ರಿಮೈಂಡರ್ ಪ್ರಕಾರ: $matchedNote."
 
         val builtInKnowledge = checkBuiltInKnowledge(text)
         if (builtInKnowledge != null) return builtInKnowledge
@@ -1065,9 +1015,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun splitMultipleReminderItems(rawInput: String): List<String> {
-        val splitRegex = Regex(
-            """(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)"""
-        )
+        val splitRegex = Regex("""(?i)\s*(?:,\s*|\s+(?:and\s+(?:i\s+should|you\s+should|to)?|ಮತ್ತು|ಆಮೇಲೆ|ಜೊತೆಗೆ)\s+)""")
         val parts = rawInput.split(splitRegex)
             .map { it.trim() }
             .filter { cleanReminderPhrase(it).isNotEmpty() }
@@ -1095,13 +1043,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (m1 != null) {
                 val day = m1.groupValues[1].toIntOrNull()
                 val year = m1.groupValues[2].toIntOrNull()
-                if (day in 1..31) return Triple(year, monthVal, day)
+                if (day != null && day in 1..31) return Triple(year, monthVal, day)
             }
             val m2 = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?$name(?:\s*,?\s*(\d{4}))?\b""").find(lowerText)
             if (m2 != null) {
                 val day = m2.groupValues[1].toIntOrNull()
                 val year = m2.groupValues[2].toIntOrNull()
-                if (day in 1..31) return Triple(year, monthVal, day)
+                if (day != null && day in 1..31) return Triple(year, monthVal, day)
             }
         }
 
@@ -1110,12 +1058,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             val day = slashMatch.groupValues[1].toIntOrNull()
             val monthNum = slashMatch.groupValues[2].toIntOrNull()
             val yearRaw = slashMatch.groupValues[3].toIntOrNull()
-            val year = when {
-                yearRaw == null -> null
-                yearRaw < 100 -> 2000 + yearRaw
-                else -> yearRaw
-            }
-            if (day in 1..31 && monthNum in 1..12) {
+            val year = yearRaw?.let { if (it < 100) 2000 + it else it }
+            if (day != null && monthNum != null && day in 1..31 && monthNum in 1..12) {
                 return Triple(year, monthNum - 1, day)
             }
         }
@@ -1366,47 +1310,32 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return when {
             containsAny(text, listOf("ನಮಸ್ಕಾರ", "ಹಾಯ್", "ಹಲೋ", "hello", "namaskara", "hey thiru", "hey hi thiru", "hi hey thiru")) ->
                 "This is Thiru. How can I help you?"
-
             containsAny(text, listOf("ಹೇಗಿದ್ದೀಯ", "ಹೇಗಿದ್ದೀರಾ", "how are you", "ಚೆನ್ನಾಗಿದ್ದೀಯಾ")) ->
                 "ನಾನು ಸೂಪರ್ ಆಗಿದ್ದೇನೆ! ನೀವು ಹೇಗಿದ್ದೀರಾ? ಯಾವ ಕೆಲಸ ಮಾಡೋಣ?"
-
             containsAny(text, listOf("ನೀನು ಯಾರು", "ತಿರು ಯಾರು", "who are you", "ನಿನ್ನ ಹೆಸರೇನು")) ->
                 "ನಾನು ತಿರು — ನಿಮ್ಮ ಸ್ವಂತ ಆಂಡ್ರಾಯ್ಡ್ AI ಅಸಿಸ್ಟೆಂಟ್. ನಾನು ರಿಮೈಂಡರ್, ನಿಖರ ಸಮಯ ಅಲರ್ಟ್, ಲೆಕ್ಕಾಚಾರ, ಸಮಯ ಮತ್ತು ನೀವು ಕಲಿಸುವ ವಿಷಯಗಳನ್ನು ನೆನಪಿಟ್ಟುಕೊಳ್ಳುತ್ತೇನೆ."
-
             containsAny(text, listOf("ಏನು ಮಾಡಬಲ್ಲೆ", "ಏನು ಮಾಡ್ತೀಯ", "ಸಹಾಯ", "help", "features")) ->
                 "ನಾನು ರಿಮೈಂಡರ್ ಸೇವ್ ಮತ್ತು ಡಿಲೀಟ್ ಮಾಡಬಲ್ಲೆ, ನಿಗದಿತ ಸಮಯಕ್ಕೆ ಅಲರ್ಟ್ ಸೆಟ್ ಮಾಡಬಲ್ಲೆ, ಸಮಯ-ದಿನಾಂಕ ಮತ್ತು ಲೆಕ್ಕ ಹೇಳಬಲ್ಲೆ, ಹಾಗೂ 'ಕಲಿಸು ... ಅಂದ್ರೆ ...' ಎಂದರೆ ಹೊಸ ವಿಷಯ ಕಲಿತುಕೊಳ್ಳುತ್ತೇನೆ."
-
             containsAny(text, listOf("ತುರ್ತು", "ಪೊಲೀಸ್", "ಆಂಬ್ಯುಲೆನ್ಸ್", "emergency", "police", "ambulance")) ->
                 "ಭಾರತದಲ್ಲಿ ತುರ್ತು ಸಹಾಯಕ್ಕೆ 112 (ಪೊಲೀಸ್/ಎಮರ್ಜೆನ್ಸಿ), 108 (ಆಂಬ್ಯುಲೆನ್ಸ್), 101 (ಅಗ್ನಿಶಾಮಕ) ಮತ್ತು 181 (ಮಹಿಳಾ ಸಹಾಯವಾಣಿ) ಕರೆ ಮಾಡಿ."
-
             containsAny(text, listOf("ಕರ್ನಾಟಕ ರಾಜಧಾನಿ", "capital of karnataka")) ->
                 "ಕರ್ನಾಟಕದ ರಾಜಧಾನಿ ಬೆಂಗಳೂರು."
-
             containsAny(text, listOf("ಭಾರತದ ರಾಜಧಾನಿ", "capital of india")) ->
                 "ಭಾರತದ ರಾಜಧಾನಿ ನವದೆಹಲಿ."
-
             containsAny(text, listOf("ಕಲಬುರಗಿ", "kalaburagi", "gulbarga")) ->
                 "ಕಲಬುರಗಿ ಕಲ್ಯಾಣ ಕರ್ನಾಟಕದ ಪ್ರಮುಖ ನಗರ; ತೊಗರಿ ಬೆಳೆ, ಶರಣಬಸವೇಶ್ವರ ದೇವಸ್ಥಾನ ಮತ್ತು ಐತಿಹಾಸಿಕ ಕೋಟೆಗೆ ಪ್ರಸಿದ್ಧವಾಗಿದೆ."
-
             containsAny(text, listOf("ಮೋಟಿವೇಷನ್", "motivate", "ಬೇಜಾರು", "ಕಷ್ಟ")) ->
                 "ಯಾವುದೇ ದೊಡ್ಡ ಕೆಲಸ ಒಂದೇ ದಿನದಲ್ಲಿ ಆಗುವುದಿಲ್ಲ ದೋಸ್ತಾ—ಪ್ರತಿದಿನ ಒಂದು ಸಣ್ಣ ಹೆಜ್ಜೆ ಮುಂದಿಟ್ಟರೆ ಖಂಡಿತ ಗೆಲುವು ಸಿಗುತ್ತದೆ!"
-
             containsAny(text, listOf("ಧನ್ಯವಾದ", "ಥ್ಯಾಂಕ್ಸ್", "thank you", "thanks")) ->
                 "ನಿಮಗೆ ಸ್ವಾಗತ! ಇನ್ನೇನಾದರೂ ಸಹಾಯ ಬೇಕೇ?"
-
             containsAny(text, listOf("ಬಾಯ್", "bye", "ಹೋಗ್ತೀನಿ")) ->
                 "ಸರಿ, ಮತ್ತೆ ಮಾತನಾಡೋಣ. ಶುಭವಾಗಲಿ!"
-
             else -> null
         }
     }
         private fun deliverReply(userText: String, reply: String) {
         recordTurn(userText, reply)
-        updateState(
-            status = "",
-            result = reply,
-            speakText = reply
-        )
+        updateState(status = "", result = reply, speakText = reply)
     }
 
     private fun setSpeakingAnimationState(active: Boolean, isReminderAlert: Boolean) {
@@ -1427,9 +1356,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 lipStepCounter = 0
                 ivAvatar?.setImageResource(R.drawable.thiru_avatar)
                 ivAvatar?.alpha = 1.0f
-                if (isListening) {
-                    setListeningAnimationState(true)
-                }
+                if (isListening) setListeningAnimationState(true)
             }
         } catch (_: Exception) {
         }
@@ -1489,16 +1416,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (raw.isBlank()) return null
         for (pair in raw.split("||")) {
             val parts = pair.split("::", limit = 2)
-            if (parts.size == 2 && userQueryLower.contains(parts[0])) {
-                return parts[1]
-            }
+            if (parts.size == 2 && userQueryLower.contains(parts[0])) return parts[1]
         }
         return null
     }
 
-    private fun containsAny(source: String, keywords: List<String>): Boolean {
-        return keywords.any { source.contains(it) }
-    }
+    private fun containsAny(source: String, keywords: List<String>): Boolean = keywords.any { source.contains(it) }
 
     private fun recordTurn(userText: String, replyText: String) {
         conversationHistory.add("User: $userText")
@@ -1513,9 +1436,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (isFinishing || isDestroyed) return
         tvStatus?.text = ""
         tvStatus?.visibility = View.GONE
-        if (!speakText.isNullOrBlank()) {
-            speakSafely(speakText)
-        }
+        if (!speakText.isNullOrBlank()) speakSafely(speakText)
     }
 
     private fun speakSafely(text: String, utteranceId: String = "thiru_utterance") {
@@ -1535,9 +1456,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun stopSpeakingSafely() {
         try {
-            if (isTtsReady) {
-                textToSpeech?.stop()
-            }
+            if (isTtsReady) textToSpeech?.stop()
         } catch (_: Exception) {
         } finally {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
@@ -1571,7 +1490,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } finally {
             speechRecognizer = null
         }
-
         try {
             textToSpeech?.stop()
             textToSpeech?.shutdown()
@@ -1580,7 +1498,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             textToSpeech = null
             isTtsReady = false
         }
-
         super.onDestroy()
     }
 
@@ -1603,15 +1520,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
                 val piFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                 val uniqueRequestId = (((message.hashCode() xor (alertIndex * 7919)) and 0x7FFFFFFF) % 890000) + 10000
-                val contentPendingIntent = PendingIntent.getActivity(
-                    context,
-                    uniqueRequestId,
-                    openAppIntent,
-                    piFlags
-                )
+                val contentPendingIntent = PendingIntent.getActivity(context, uniqueRequestId, openAppIntent, piFlags)
 
-                val notificationManager =
-                    context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 val notification = NotificationCompat.Builder(context, REMINDER_CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                     .setContentTitle("ತಿರು ರಿಮೈಂಡರ್")
@@ -1622,10 +1533,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     .setContentIntent(contentPendingIntent)
                     .build()
 
-                notificationManager?.notify(
-                    uniqueRequestId + 5000,
-                    notification
-                )
+                notificationManager?.notify(uniqueRequestId + 5000, notification)
 
                 speakAlarmOverBluetoothIfPossible(context, spokenMessage) {
                     try {
@@ -1661,7 +1569,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             applySmartLocale(ttsEngine, spokenText)
                             ttsEngine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {}
-
                                 override fun onDone(utteranceId: String?) {
                                     try {
                                         ttsEngine.shutdown()
@@ -1669,7 +1576,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                     }
                                     finishOnce()
                                 }
-
                                 @Deprecated("Deprecated in Java")
                                 override fun onError(utteranceId: String?) {
                                     try {
@@ -1679,12 +1585,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                     finishOnce()
                                 }
                             })
-                            ttsEngine.speak(
-                                spokenText,
-                                TextToSpeech.QUEUE_FLUSH,
-                                null,
-                                "thiru_alarm_bluetooth"
-                            )
+                            ttsEngine.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "thiru_alarm_bluetooth")
                         } catch (_: Exception) {
                             try {
                                 ttsEngine.shutdown()
@@ -1725,9 +1626,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         fun createReminderNotificationChannel(context: Context) {
             try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    val manager =
-                        context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                            ?: return
+                    val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
                     val channel = NotificationChannel(
                         REMINDER_CHANNEL_ID,
                         "Thiru Reminders",
