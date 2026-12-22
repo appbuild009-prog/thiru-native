@@ -61,6 +61,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var hasSpokenWelcome = false
     private var preferredLanguageTag: String = "kn-IN"
     private var consecutiveRecognizerErrors = 0
+    private var recognizerGeneration = 0
+    private var lastPartialWakeTimeMs = 0L
 
     private var tvStatus: TextView? = null
     private var btnMenu: ImageButton? = null
@@ -132,7 +134,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private data class ParsedTime(
         val hour24: Int,
         val minute: Int,
-        val isTomorrow: Boolean
+        val isTomorrow: Boolean,
+        val explicitYear: Int? = null,
+        val explicitMonth: Int? = null,
+        val explicitDay: Int? = null
     )
 
     private val audioPermissionLauncher = registerForActivityResult(
@@ -141,7 +146,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (isFinishing || isDestroyed) return@registerForActivityResult
         if (isGranted) {
             WakeListeningService.start(this)
-            scheduleAutoWakeListening(250L)
+            scheduleAutoWakeListening(200L)
         } else {
             val msg = if (preferredLanguageTag == "en-IN") {
                 "Please allow microphone permission in settings."
@@ -195,6 +200,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } else {
                 cancelAutoWakeListening()
                 stopSpeakingSafely()
+                recognizerGeneration++
                 try {
                     speechRecognizer?.cancel()
                 } catch (_: Exception) {
@@ -205,7 +211,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (!isFinishing && !isDestroyed) {
                         checkPermissionAndListen(wakeMode = false)
                     }
-                }, 120L)
+                }, 100L)
             }
         }
     }
@@ -215,7 +221,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             WakeListeningService.start(this)
             if (isTtsReady && !isSpeakingNow && !isListening) {
-                scheduleAutoWakeListening(250L)
+                scheduleAutoWakeListening(200L)
             }
         }
     }
@@ -302,7 +308,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     private fun extractCommandAfterWakePhrase(text: String): String {
         val pattern = Regex(
-            """(?i)\b(?:hey|hi|hello|ok|okay)?\s*,?\s*(?:thiru|tiru|zero|ziru|ತಿರು)\b[\s,:-]*"""
+            """(?i)\b(?:hey|hi|hello|ok|okay)?\s*,?\s*(?:thiru|tiru|theru|zero|ziru|ತಿರು|ಥಿರು)\b[\s,:-]*"""
         )
         return text.replace(pattern, " ").replace(Regex("""\s+"""), " ").trim()
     }
@@ -318,7 +324,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-        private fun scheduleAutoWakeListening(delayMs: Long = 300L) {
+        private fun scheduleAutoWakeListening(delayMs: Long = 220L) {
         mainHandler.removeCallbacks(autoWakeRestartRunnable)
         if (isFinishing || isDestroyed || isSpeakingNow) return
         val hasMic = ContextCompat.checkSelfPermission(
@@ -485,7 +491,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (status == TextToSpeech.SUCCESS) {
             try {
                 textToSpeech?.language = Locale("kn", "IN")
-                textToSpeech?.setSpeechRate(0.92f)
+                textToSpeech?.setSpeechRate(0.95f)
                 textToSpeech?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         runOnUiThread {
@@ -509,7 +515,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                         tvStatus?.text = ""
                                         tvStatus?.visibility = View.GONE
                                     }
-                                    scheduleAutoWakeListening(250L)
+                                    scheduleAutoWakeListening(180L)
                                 }
                             }
                         }
@@ -521,7 +527,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
-                                scheduleAutoWakeListening(350L)
+                                scheduleAutoWakeListening(250L)
                             }
                         }
                     }
@@ -540,15 +546,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     val greeting = "This is Thiru. How can I help you?"
                     speakSafely(greeting)
                 } else {
-                    scheduleAutoWakeListening(250L)
+                    scheduleAutoWakeListening(180L)
                 }
             } catch (_: Exception) {
                 isTtsReady = false
-                scheduleAutoWakeListening(350L)
+                scheduleAutoWakeListening(250L)
             }
         } else {
             isTtsReady = false
-            scheduleAutoWakeListening(350L)
+            scheduleAutoWakeListening(250L)
         }
     }
         private fun checkPermissionAndListen(wakeMode: Boolean) {
@@ -564,7 +570,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         } catch (_: Exception) {
-            scheduleAutoWakeListening(400L)
+            scheduleAutoWakeListening(300L)
         }
     }
 
@@ -572,8 +578,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val compact = textLower.replace(Regex("""[.,!?\-]+"""), " ").replace(Regex("""\s+"""), " ").trim()
         val wakeTokens = listOf(
             "hey thiru", "hi thiru", "hello thiru", "ok thiru", "okay thiru",
-            "hey tiru", "hi tiru", "hey zero", "hey ziru", "thiru", "tiru", "ziru",
-            "ಹೇ ತಿರು", "ಹಾಯ್ ತಿರು", "ಹಲೋ ತಿರು", "ತಿರು"
+            "hey tiru", "hi tiru", "hey theru", "hey zero", "hey ziru",
+            "thiru", "tiru", "theru", "ziru",
+            "ಹೇ ತಿರು", "ಹಾಯ್ ತಿರು", "ಹಲೋ ತಿರು", "ತಿರು", "ಥಿರು"
         )
         return wakeTokens.any { token ->
             compact == token || compact.startsWith("$token ") || compact.endsWith(" $token") || compact.contains(" $token ")
@@ -583,7 +590,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun hasInlineCommandTokens(textLower: String): Boolean {
         val tokens = listOf(
             "remind", "reminder", "ನೆನಪಿಸು", "ನೆನಪು", "ರಿಮೈಂಡ್", "ರಿಮೈಂಡರ್",
-            "time", "ಸಮಯ", "delete", "ಡಿಲೀಟ್", "should", "am", "pm",
+            "time", "ಸಮಯ", "date", "ದಿನಾಂಕ", "delete", "ಡಿಲೀಟ್", "should", "am", "pm",
             "tomorrow", "ನಾಳೆ", "today", "ಇವತ್ತು", "evening", "ಸಂಜೆ",
             "morning", "ಬೆಳಿಗ್ಗೆ", "night", "ರಾತ್ರಿ", "can you", "could you"
         )
@@ -591,6 +598,11 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun onWakePhraseTriggered() {
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - lastPartialWakeTimeMs < 1200L && isSpeakingNow) return
+        lastPartialWakeTimeMs = nowMs
+
+        recognizerGeneration++
         isWakeListeningMode = false
         isListening = false
         setListeningAnimationState(false)
@@ -606,8 +618,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         speakSafely(alertReply, utteranceId = "thiru_wake_reply")
     }
 
-    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 550L) {
+    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 350L) {
         cancelAutoWakeListening()
+        recognizerGeneration++
         isListening = false
         isWakeListeningMode = false
         setListeningAnimationState(false)
@@ -618,8 +631,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } finally {
             speechRecognizer = null
         }
+        val expectedGen = recognizerGeneration
         mainHandler.postDelayed({
-            if (!isFinishing && !isDestroyed && !isSpeakingNow) {
+            if (!isFinishing && !isDestroyed && !isSpeakingNow && expectedGen == recognizerGeneration) {
                 setupSpeechRecognizerSafely()
                 if (wakeMode) startWakeWordListeningSafely() else startCommandListeningSafely()
             }
@@ -638,16 +652,17 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
 
+            val currentGen = recognizerGeneration
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
-                    if (isFinishing || isDestroyed) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
                     isListening = true
                     setListeningAnimationState(true)
                     restoreRecognizerBeepVolumes()
                 }
 
                 override fun onBeginningOfSpeech() {
-                    if (isFinishing || isDestroyed) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
                     consecutiveRecognizerErrors = 0
                     setListeningAnimationState(true)
                     restoreRecognizerBeepVolumes()
@@ -658,14 +673,14 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
-                    if (isFinishing || isDestroyed) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
                     isListening = false
                     setListeningAnimationState(false)
                     restoreRecognizerBeepVolumes()
                 }
 
                 override fun onError(error: Int) {
-                    if (isFinishing || isDestroyed) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
                     restoreRecognizerBeepVolumes()
                     val wasWakeMode = isWakeListeningMode
                     isListening = false
@@ -676,23 +691,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
                         error == SpeechRecognizer.ERROR_CLIENT ||
                         error == SpeechRecognizer.ERROR_SERVER ||
-                        consecutiveRecognizerErrors >= 3
+                        error == SpeechRecognizer.ERROR_AUDIO ||
+                        consecutiveRecognizerErrors >= 2
                     ) {
                         consecutiveRecognizerErrors = 0
-                        recreateSpeechRecognizerAndListen(wasWakeMode, 600L)
+                        recreateSpeechRecognizerAndListen(wasWakeMode, 350L)
                         return
                     }
 
                     val retryDelay = when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 280L
-                        else -> 350L
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 180L
+                        else -> 250L
                     }
                     scheduleAutoWakeListening(retryDelay)
                 }
 
                 override fun onResults(results: Bundle?) {
-                    if (isFinishing || isDestroyed) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
                     restoreRecognizerBeepVolumes()
                     consecutiveRecognizerErrors = 0
                     val wasWakeMode = isWakeListeningMode
@@ -714,6 +730,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (isJustWake) {
                                 onWakePhraseTriggered()
                             } else {
+                                recognizerGeneration++
                                 try {
                                     speechRecognizer?.cancel()
                                 } catch (_: Exception) {
@@ -721,13 +738,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                 processUserQueryWithAiBrain(cmd)
                             }
                         } else {
-                            scheduleAutoWakeListening(280L)
+                            scheduleAutoWakeListening(180L)
                         }
                         return
                     }
 
                     if (userText.isEmpty()) {
-                        scheduleAutoWakeListening(300L)
+                        scheduleAutoWakeListening(200L)
                         return
                     }
 
@@ -735,7 +752,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
-                    if (isFinishing || isDestroyed || !isWakeListeningMode) return
+                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration || !isWakeListeningMode) return
                     val partial = partialResults
                         ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()
@@ -764,9 +781,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, preferredLanguageTag)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (farField) 5000L else 4500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (farField) 5000L else 4500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, if (farField) 1200L else 800L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, if (farField) 5500L else 4500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, if (farField) 5500L else 4500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, if (farField) 900L else 700L)
         }
     }
 
@@ -791,7 +808,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isWakeListeningMode = false
             isListening = false
             setListeningAnimationState(false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 600L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 350L)
         }
     }
 
@@ -822,7 +839,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             isWakeListeningMode = false
             setListeningAnimationState(false)
             setSpeakingAnimationState(active = false, isReminderAlert = false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 600L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 350L)
         }
     }
 
@@ -845,7 +862,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     tvStatus?.visibility = View.GONE
                 }
                 if (scheduleWakeAfter) {
-                    scheduleAutoWakeListening(300L)
+                    scheduleAutoWakeListening(220L)
                 }
             }
         }
@@ -1057,11 +1074,60 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         return if (parts.size > 1) parts else listOf(rawInput)
     }
 
+    private fun extractExplicitDate(lowerText: String): Triple<Int?, Int?, Int?> {
+        val months = mapOf(
+            "january" to Calendar.JANUARY, "jan" to Calendar.JANUARY, "ಜನವರಿ" to Calendar.JANUARY,
+            "february" to Calendar.FEBRUARY, "feb" to Calendar.FEBRUARY, "ಫೆಬ್ರವರಿ" to Calendar.FEBRUARY,
+            "march" to Calendar.MARCH, "mar" to Calendar.MARCH, "ಮಾರ್ಚ್" to Calendar.MARCH,
+            "april" to Calendar.APRIL, "apr" to Calendar.APRIL, "ಏಪ್ರಿಲ್" to Calendar.APRIL,
+            "may" to Calendar.MAY, "ಮೇ" to Calendar.MAY,
+            "june" to Calendar.JUNE, "jun" to Calendar.JUNE, "ಜೂನ್" to Calendar.JUNE,
+            "july" to Calendar.JULY, "jul" to Calendar.JULY, "ಜುಲೈ" to Calendar.JULY,
+            "august" to Calendar.AUGUST, "aug" to Calendar.AUGUST, "ಆಗಸ್ಟ್" to Calendar.AUGUST,
+            "september" to Calendar.SEPTEMBER, "sep" to Calendar.SEPTEMBER, "ಸೆಪ್ಟೆಂಬರ್" to Calendar.SEPTEMBER,
+            "october" to Calendar.OCTOBER, "oct" to Calendar.OCTOBER, "ಅಕ್ಟೋಬರ್" to Calendar.OCTOBER,
+            "november" to Calendar.NOVEMBER, "nov" to Calendar.NOVEMBER, "ನವೆಂಬರ್" to Calendar.NOVEMBER,
+            "december" to Calendar.DECEMBER, "dec" to Calendar.DECEMBER, "ಡಿಸೆಂಬರ್" to Calendar.DECEMBER
+        )
+
+        for ((name, monthVal) in months) {
+            val m1 = Regex("""\b$name\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*,?\s*(\d{4}))?\b""").find(lowerText)
+            if (m1 != null) {
+                val day = m1.groupValues[1].toIntOrNull()
+                val year = m1.groupValues[2].toIntOrNull()
+                if (day in 1..31) return Triple(year, monthVal, day)
+            }
+            val m2 = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?$name(?:\s*,?\s*(\d{4}))?\b""").find(lowerText)
+            if (m2 != null) {
+                val day = m2.groupValues[1].toIntOrNull()
+                val year = m2.groupValues[2].toIntOrNull()
+                if (day in 1..31) return Triple(year, monthVal, day)
+            }
+        }
+
+        val slashMatch = Regex("""\b(\d{1,2})[/\-](\d{1,2})(?:[/\-](\d{2,4}))?\b""").find(lowerText)
+        if (slashMatch != null) {
+            val day = slashMatch.groupValues[1].toIntOrNull()
+            val monthNum = slashMatch.groupValues[2].toIntOrNull()
+            val yearRaw = slashMatch.groupValues[3].toIntOrNull()
+            val year = when {
+                yearRaw == null -> null
+                yearRaw < 100 -> 2000 + yearRaw
+                else -> yearRaw
+            }
+            if (day in 1..31 && monthNum in 1..12) {
+                return Triple(year, monthNum - 1, day)
+            }
+        }
+        return Triple(null, null, null)
+    }
+
     private fun extractReminderTime(lowerText: String): ParsedTime? {
         val isTomorrow = containsAny(lowerText, listOf("tomorrow", "ನಾಳೆ"))
         val isEveningOrNight = containsAny(lowerText, listOf("evening", "night", "tonight", "ಸಂಜೆ", "ರಾತ್ರಿ"))
         val isAfternoon = containsAny(lowerText, listOf("afternoon", "ಮಧ್ಯಾಹ್ನ"))
         val isMorning = containsAny(lowerText, listOf("morning", "ಬೆಳಿಗ್ಗೆ"))
+        val (explicitYear, explicitMonth, explicitDay) = extractExplicitDate(lowerText)
 
         val splitHourColonMatch = Regex(
             """\b(1)\s+(2)\s*:\s*(\d{2})\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b"""
@@ -1075,7 +1141,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     "am" -> hour = 0
                     "pm" -> hour = 12
                 }
-                return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+                return ParsedTime(hour, minute, isTomorrow, explicitYear, explicitMonth, explicitDay)
             }
         }
 
@@ -1103,7 +1169,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     }
                 }
             }
-            return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+            return ParsedTime(hour, minute, isTomorrow, explicitYear, explicitMonth, explicitDay)
         }
 
         val colonMatch = Regex("""\b(\d{1,2})\s*:\s*(\d{2})\b""").find(lowerText)
@@ -1115,7 +1181,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             if (hour in 1..11 && (isEveningOrNight || isAfternoon)) {
                 hour += 12
             }
-            return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+            return ParsedTime(hour, minute, isTomorrow, explicitYear, explicitMonth, explicitDay)
         }
 
         val spaceTimeMatch = Regex(
@@ -1131,7 +1197,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     suffix == "am" && hour == 12 -> hour = 0
                     (isEveningOrNight || isAfternoon) && hour in 1..11 -> hour += 12
                 }
-                return ParsedTime(hour24 = hour, minute = minute, isTomorrow = isTomorrow)
+                return ParsedTime(hour, minute, isTomorrow, explicitYear, explicitMonth, explicitDay)
             }
         }
 
@@ -1145,15 +1211,24 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ): String? {
         val now = Calendar.getInstance()
         val cal = Calendar.getInstance().apply {
+            if (parsedTime.explicitYear != null) {
+                set(Calendar.YEAR, parsedTime.explicitYear)
+            }
+            if (parsedTime.explicitMonth != null && parsedTime.explicitDay != null) {
+                set(Calendar.MONTH, parsedTime.explicitMonth)
+                set(Calendar.DAY_OF_MONTH, parsedTime.explicitDay)
+            }
             set(Calendar.HOUR_OF_DAY, parsedTime.hour24)
             set(Calendar.MINUTE, parsedTime.minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
 
-            if (parsedTime.isTomorrow) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            } else if (timeInMillis <= now.timeInMillis) {
-                add(Calendar.DAY_OF_YEAR, 1)
+            if (parsedTime.explicitMonth == null || parsedTime.explicitDay == null) {
+                if (parsedTime.isTomorrow) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                } else if (timeInMillis <= now.timeInMillis) {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                }
             }
             if (orderIndex > 0) {
                 add(Calendar.SECOND, orderIndex * 2)
@@ -1219,9 +1294,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun cleanReminderPhrase(rawInput: String): String {
         var cleaned = rawInput
         val patterns = listOf(
-            """\b(he|hey|hi|hello|ok|okay|bro|listen clearly)\s*[,\.\-]?\s*(thiru|tiru)\b""",
+            """\b(he|hey|hi|hello|ok|okay|bro|listen clearly)\s*[,\.\-]?\s*(thiru|tiru|theru)\b""",
             """\b(he|hey|hi|hello|ok|okay|bro)\b""",
-            """\b(thiru|tiru)\b""",
+            """\b(thiru|tiru|theru)\b""",
             """\b(can|could|would)\s+you\b""",
             """\b(in|at|around|by|before|after)\s+(?:1\s+2|\d{1,2})(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)?\b""",
             """\b(?:1\s+2|\d{1,2})(?:\s*[:.]\s*\d{2}|\s+\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm|ಗಂಟೆ)\b""",
@@ -1454,7 +1529,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
             setSpeakingAnimationState(active = false, isReminderAlert = false)
             releaseAudioFocusSafely()
-            scheduleAutoWakeListening(300L)
+            scheduleAutoWakeListening(250L)
         }
     }
 
@@ -1472,6 +1547,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onPause() {
         cancelAutoWakeListening()
+        recognizerGeneration++
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
         stopSpeakingSafely()
         restoreRecognizerBeepVolumes()
@@ -1480,6 +1556,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         cancelAutoWakeListening()
+        recognizerGeneration++
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
         restoreRecognizerBeepVolumes()
         listenAnimHandler.removeCallbacks(listenPulseRunnable)
