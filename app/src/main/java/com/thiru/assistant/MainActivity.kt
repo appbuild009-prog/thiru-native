@@ -615,6 +615,120 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         }, delayMs)
     }
 
+    private fun bindSpeechListener(expectedGen: Int) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
+                isListening = true
+                setListeningAnimationState(true)
+                restoreRecognizerBeepVolumes()
+            }
+
+            override fun onBeginningOfSpeech() {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
+                consecutiveRecognizerErrors = 0
+                setListeningAnimationState(true)
+                restoreRecognizerBeepVolumes()
+            }
+
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+
+            override fun onEndOfSpeech() {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
+                isListening = false
+                setListeningAnimationState(false)
+                restoreRecognizerBeepVolumes()
+            }
+
+            override fun onError(error: Int) {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
+                restoreRecognizerBeepVolumes()
+                val wasWakeMode = isWakeListeningMode
+                isListening = false
+                isWakeListeningMode = false
+                setListeningAnimationState(false)
+                consecutiveRecognizerErrors++
+
+                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                    error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_SERVER ||
+                    error == SpeechRecognizer.ERROR_AUDIO ||
+                    consecutiveRecognizerErrors >= 2
+                ) {
+                    consecutiveRecognizerErrors = 0
+                    recreateSpeechRecognizerAndListen(wasWakeMode, 350L)
+                    return
+                }
+
+                val retryDelay = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH,
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 180L
+                    else -> 250L
+                }
+                scheduleAutoWakeListening(retryDelay)
+            }
+
+            override fun onResults(results: Bundle?) {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
+                restoreRecognizerBeepVolumes()
+                consecutiveRecognizerErrors = 0
+                val wasWakeMode = isWakeListeningMode
+                isListening = false
+                isWakeListeningMode = false
+                setListeningAnimationState(false)
+
+                val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                val userText = matches?.firstOrNull()?.trim().orEmpty()
+
+                if (wasWakeMode) {
+                    val lower = userText.lowercase(Locale.ROOT)
+                    if (userText.isNotEmpty() && isWakePhraseDetected(lower)) {
+                        val cmd = extractCommandAfterWakePhrase(userText)
+                        val cmdLower = cmd.lowercase(Locale.ROOT)
+                        val isJustWake = cmd.isEmpty() || cmdLower in setOf(
+                            "hey thiru", "hi thiru", "hello thiru", "thiru", "ಹೇ ತಿರು", "ತಿರು"
+                        )
+                        if (isJustWake) {
+                            onWakePhraseTriggered()
+                        } else {
+                            try {
+                                speechRecognizer?.cancel()
+                            } catch (_: Exception) {
+                            }
+                            processUserQueryWithAiBrain(cmd)
+                        }
+                    } else {
+                        scheduleAutoWakeListening(180L)
+                    }
+                    return
+                }
+
+                if (userText.isEmpty()) {
+                    scheduleAutoWakeListening(200L)
+                    return
+                }
+
+                processUserQueryWithAiBrain(userText)
+            }
+
+            override fun onPartialResults(partialResults: Bundle?) {
+                if (isFinishing || isDestroyed || expectedGen != recognizerGeneration || !isWakeListeningMode) return
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                val lower = partial.lowercase(Locale.ROOT)
+                if (partial.isNotEmpty() && isWakePhraseDetected(lower) && !hasInlineCommandTokens(lower)) {
+                    onWakePhraseTriggered()
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+    }
+
     private fun setupSpeechRecognizerSafely() {
         try {
             if (!SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -627,119 +741,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
 
-            val currentGen = recognizerGeneration
-            speechRecognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
-                    isListening = true
-                    setListeningAnimationState(true)
-                    restoreRecognizerBeepVolumes()
-                }
-
-                override fun onBeginningOfSpeech() {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
-                    consecutiveRecognizerErrors = 0
-                    setListeningAnimationState(true)
-                    restoreRecognizerBeepVolumes()
-                }
-
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-
-                override fun onEndOfSpeech() {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
-                    isListening = false
-                    setListeningAnimationState(false)
-                    restoreRecognizerBeepVolumes()
-                }
-
-                override fun onError(error: Int) {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
-                    restoreRecognizerBeepVolumes()
-                    val wasWakeMode = isWakeListeningMode
-                    isListening = false
-                    isWakeListeningMode = false
-                    setListeningAnimationState(false)
-                    consecutiveRecognizerErrors++
-
-                    if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                        error == SpeechRecognizer.ERROR_CLIENT ||
-                        error == SpeechRecognizer.ERROR_SERVER ||
-                        error == SpeechRecognizer.ERROR_AUDIO ||
-                        consecutiveRecognizerErrors >= 2
-                    ) {
-                        consecutiveRecognizerErrors = 0
-                        recreateSpeechRecognizerAndListen(wasWakeMode, 350L)
-                        return
-                    }
-
-                    val retryDelay = when (error) {
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 180L
-                        else -> 250L
-                    }
-                    scheduleAutoWakeListening(retryDelay)
-                }
-
-                override fun onResults(results: Bundle?) {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration) return
-                    restoreRecognizerBeepVolumes()
-                    consecutiveRecognizerErrors = 0
-                    val wasWakeMode = isWakeListeningMode
-                    isListening = false
-                    isWakeListeningMode = false
-                    setListeningAnimationState(false)
-
-                    val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                    val userText = matches?.firstOrNull()?.trim().orEmpty()
-
-                    if (wasWakeMode) {
-                        val lower = userText.lowercase(Locale.ROOT)
-                        if (userText.isNotEmpty() && isWakePhraseDetected(lower)) {
-                            val cmd = extractCommandAfterWakePhrase(userText)
-                            val cmdLower = cmd.lowercase(Locale.ROOT)
-                            val isJustWake = cmd.isEmpty() || cmdLower in setOf(
-                                "hey thiru", "hi thiru", "hello thiru", "thiru", "ಹೇ ತಿರು", "ತಿರು"
-                            )
-                            if (isJustWake) {
-                                onWakePhraseTriggered()
-                            } else {
-                                recognizerGeneration++
-                                try {
-                                    speechRecognizer?.cancel()
-                                } catch (_: Exception) {
-                                }
-                                processUserQueryWithAiBrain(cmd)
-                            }
-                        } else {
-                            scheduleAutoWakeListening(180L)
-                        }
-                        return
-                    }
-
-                    if (userText.isEmpty()) {
-                        scheduleAutoWakeListening(200L)
-                        return
-                    }
-
-                    processUserQueryWithAiBrain(userText)
-                }
-
-                override fun onPartialResults(partialResults: Bundle?) {
-                    if (isFinishing || isDestroyed || currentGen != recognizerGeneration || !isWakeListeningMode) return
-                    val partial = partialResults
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        ?.trim()
-                        .orEmpty()
-                    val lower = partial.lowercase(Locale.ROOT)
-                    if (partial.isNotEmpty() && isWakePhraseDetected(lower) && !hasInlineCommandTokens(lower)) {
-                        onWakePhraseTriggered()
-                    }
-                }
-
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
+            bindSpeechListener(recognizerGeneration)
         } catch (_: Exception) {
             tvStatus?.text = ""
             tvStatus?.visibility = View.GONE
@@ -768,8 +770,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) {
             }
             if (speechRecognizer == null) {
-                setupSpeechRecognizerSafely()
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
+            bindSpeechListener(recognizerGeneration)
             isWakeListeningMode = true
             isListening = true
             setListeningAnimationState(true)
@@ -795,8 +798,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             }
 
             if (speechRecognizer == null) {
-                setupSpeechRecognizerSafely()
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
+            bindSpeechListener(recognizerGeneration)
 
             isWakeListeningMode = false
             isListening = true
