@@ -77,10 +77,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private var lipStepCounter = 0
     private var listenPulseExpanded = false
 
-    private var savedMusicVolume: Int = -1
-    private var savedSystemVolume: Int = -1
-    private var savedNotificationVolume: Int = -1
-    private var isBeepMuted = false
     private var naturalBreathingAnimator: ObjectAnimator? = null
 
     private val autoWakeRestartRunnable = Runnable {
@@ -147,7 +143,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     ) { isGranted ->
         if (isFinishing || isDestroyed) return@registerForActivityResult
         if (isGranted) {
-            WakeListeningService.start(this)
             scheduleAutoWakeListening(180L)
         } else {
             val msg = if (preferredLanguageTag == "en-IN") {
@@ -188,9 +183,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         setupTopMenu()
         createReminderNotificationChannel(this)
         requestNotificationPermissionIfNeeded()
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            WakeListeningService.start(this)
-        }
+        pauseBackgroundWakeServiceSafely()
         initTextToSpeechSafely()
         setupSpeechRecognizerSafely()
 
@@ -220,11 +213,27 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        pauseBackgroundWakeServiceSafely()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            WakeListeningService.start(this)
             if (isTtsReady && !isSpeakingNow && !isListening) {
-                scheduleAutoWakeListening(180L)
+                scheduleAutoWakeListening(200L)
             }
+        }
+    }
+
+    private fun pauseBackgroundWakeServiceSafely() {
+        try {
+            val clazz = Class.forName("com.thiru.assistant.WakeListeningService")
+            val stopMethod = clazz.methods.firstOrNull { it.name == "stop" && it.parameterTypes.size == 1 }
+            stopMethod?.invoke(null, this)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun resumeBackgroundWakeServiceSafely() {
+        try {
+            WakeListeningService.start(this)
+        } catch (_: Exception) {
         }
     }
 
@@ -296,16 +305,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tvStatus?.visibility = View.GONE
         } catch (_: Exception) {
         }
-
         refreshBluetoothIndicator()
-    }
-
-    private fun muteRecognizerBeepWithoutVibrate() {
-        // ಫೋನ್ ವಾಲ್ಯೂಮ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಬದಲಾಯಿಸಬಾರದು
-    }
-
-    private fun restoreRecognizerBeepVolumes() {
-        // ಫೋನ್ ವಾಲ್ಯೂಮ್ ಮತ್ತು ವೈಬ್ರೇಟ್ ಬದಲಾಯಿಸಬಾರದು
     }
 
     private fun extractCommandAfterWakePhrase(text: String): String {
@@ -326,7 +326,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         } catch (_: Exception) {
         }
     }
-        private fun scheduleAutoWakeListening(delayMs: Long = 180L) {
+        private fun scheduleAutoWakeListening(delayMs: Long = 200L) {
         mainHandler.removeCallbacks(autoWakeRestartRunnable)
         if (isFinishing || isDestroyed || isSpeakingNow) return
         val hasMic = ContextCompat.checkSelfPermission(
@@ -476,7 +476,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             if (!isFinishing && !isDestroyed) {
                                 cancelAutoWakeListening()
-                                restoreRecognizerBeepVolumes()
                                 setSpeakingAnimationState(active = true, isReminderAlert = false)
                             }
                         }
@@ -494,7 +493,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                                         tvStatus?.text = ""
                                         tvStatus?.visibility = View.GONE
                                     }
-                                    scheduleAutoWakeListening(150L)
+                                    scheduleAutoWakeListening(200L)
                                 }
                             }
                         }
@@ -506,7 +505,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             if (!isFinishing && !isDestroyed) {
                                 setSpeakingAnimationState(active = false, isReminderAlert = false)
                                 releaseAudioFocusSafely()
-                                scheduleAutoWakeListening(220L)
+                                scheduleAutoWakeListening(250L)
                             }
                         }
                     }
@@ -524,15 +523,15 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     hasSpokenWelcome = true
                     speakSafely("This is Thiru. How can I help you?")
                 } else {
-                    scheduleAutoWakeListening(150L)
+                    scheduleAutoWakeListening(200L)
                 }
             } catch (_: Exception) {
                 isTtsReady = false
-                scheduleAutoWakeListening(220L)
+                scheduleAutoWakeListening(250L)
             }
         } else {
             isTtsReady = false
-            scheduleAutoWakeListening(220L)
+            scheduleAutoWakeListening(250L)
         }
     }
         private fun checkPermissionAndListen(wakeMode: Boolean) {
@@ -542,7 +541,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 Manifest.permission.RECORD_AUDIO
             )
             if (permissionStatus == PackageManager.PERMISSION_GRANTED) {
-                WakeListeningService.start(this)
+                pauseBackgroundWakeServiceSafely()
                 if (wakeMode) startWakeWordListeningSafely() else startCommandListeningSafely()
             } else {
                 audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -579,13 +578,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             speechRecognizer?.cancel()
         } catch (_: Exception) {
         }
-        restoreRecognizerBeepVolumes()
         tvStatus?.text = ""
         tvStatus?.visibility = View.GONE
         speakSafely("This is Thiru. How can I help you?", utteranceId = "thiru_wake_reply")
     }
 
-    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 280L) {
+    private fun recreateSpeechRecognizerAndListen(wakeMode: Boolean, delayMs: Long = 320L) {
         cancelAutoWakeListening()
         recognizerGeneration++
         isListening = false
@@ -613,14 +611,12 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
                 isListening = true
                 setListeningAnimationState(true)
-                restoreRecognizerBeepVolumes()
             }
 
             override fun onBeginningOfSpeech() {
                 if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
                 consecutiveRecognizerErrors = 0
                 setListeningAnimationState(true)
-                restoreRecognizerBeepVolumes()
             }
 
             override fun onRmsChanged(rmsdB: Float) {}
@@ -630,12 +626,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
                 isListening = false
                 setListeningAnimationState(false)
-                restoreRecognizerBeepVolumes()
             }
 
             override fun onError(error: Int) {
                 if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
-                restoreRecognizerBeepVolumes()
                 val wasWakeMode = isWakeListeningMode
                 isListening = false
                 isWakeListeningMode = false
@@ -649,21 +643,20 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     consecutiveRecognizerErrors >= 2
                 ) {
                     consecutiveRecognizerErrors = 0
-                    recreateSpeechRecognizerAndListen(wasWakeMode, 280L)
+                    recreateSpeechRecognizerAndListen(wasWakeMode, 320L)
                     return
                 }
 
                 val retryDelay = when (error) {
                     SpeechRecognizer.ERROR_NO_MATCH,
-                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 150L
-                    else -> 220L
+                    SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> 220L
+                    else -> 280L
                 }
                 scheduleAutoWakeListening(retryDelay)
             }
 
             override fun onResults(results: Bundle?) {
                 if (isFinishing || isDestroyed || expectedGen != recognizerGeneration) return
-                restoreRecognizerBeepVolumes()
                 consecutiveRecognizerErrors = 0
                 val wasWakeMode = isWakeListeningMode
                 isListening = false
@@ -675,7 +668,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
 
                 if (wasWakeMode) {
                     val lower = userText.lowercase(Locale.ROOT)
-                    if (userText.isNotEmpty() && isWakePhraseDetected(lower)) {
+                    val hasReminderOrCmd = lower.contains("remind") || lower.contains("ನೆನಪ") || lower.contains("ರಿಮೈಂಡ್")
+                    if (userText.isNotEmpty() && (isWakePhraseDetected(lower) || hasReminderOrCmd)) {
                         val cmd = extractCommandAfterWakePhrase(userText)
                         val cmdLower = cmd.lowercase(Locale.ROOT)
                         val isJustWake = cmd.isEmpty() || cmdLower in setOf(
@@ -691,13 +685,13 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                             processUserQueryWithAiBrain(cmd)
                         }
                     } else {
-                        scheduleAutoWakeListening(150L)
+                        scheduleAutoWakeListening(220L)
                     }
                     return
                 }
 
                 if (userText.isEmpty()) {
-                    scheduleAutoWakeListening(180L)
+                    scheduleAutoWakeListening(240L)
                     return
                 }
 
@@ -729,11 +723,9 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                 tvStatus?.visibility = View.GONE
                 return
             }
-
             if (speechRecognizer == null) {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
-
             bindSpeechListener(recognizerGeneration)
         } catch (_: Exception) {
             tvStatus?.text = ""
@@ -756,8 +748,8 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
     private fun startWakeWordListeningSafely() {
         if (isFinishing || isDestroyed || isSpeakingNow || isListening) return
         cancelAutoWakeListening()
+        pauseBackgroundWakeServiceSafely()
         try {
-            muteRecognizerBeepWithoutVibrate()
             try {
                 speechRecognizer?.cancel()
             } catch (_: Exception) {
@@ -771,11 +763,10 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             setListeningAnimationState(true)
             speechRecognizer?.startListening(buildRecognizerIntent(farField = true))
         } catch (_: Exception) {
-            restoreRecognizerBeepVolumes()
             isWakeListeningMode = false
             isListening = false
             setListeningAnimationState(false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 280L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 320L)
         }
     }
 
@@ -783,18 +774,16 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         try {
             cancelAutoWakeListening()
             stopSpeakingSafely()
-            muteRecognizerBeepWithoutVibrate()
+            pauseBackgroundWakeServiceSafely()
             refreshBluetoothIndicator()
             try {
                 speechRecognizer?.cancel()
             } catch (_: Exception) {
             }
-
             if (speechRecognizer == null) {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
             }
             bindSpeechListener(recognizerGeneration)
-
             isWakeListeningMode = false
             isListening = true
             setListeningAnimationState(true)
@@ -802,25 +791,19 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
             tvStatus?.visibility = View.GONE
             speechRecognizer?.startListening(buildRecognizerIntent(farField = true))
         } catch (_: Exception) {
-            restoreRecognizerBeepVolumes()
             isListening = false
             isWakeListeningMode = false
             setListeningAnimationState(false)
             setSpeakingAnimationState(active = false, isReminderAlert = false)
-            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 280L)
+            recreateSpeechRecognizerAndListen(wakeMode = true, delayMs = 320L)
         }
     }
 
     private fun stopListeningSafely(resetStatus: Boolean, scheduleWakeAfter: Boolean) {
         try {
-            if (isListening) {
-                speechRecognizer?.stopListening()
-            } else {
-                speechRecognizer?.cancel()
-            }
+            if (isListening) speechRecognizer?.stopListening() else speechRecognizer?.cancel()
         } catch (_: Exception) {
         } finally {
-            restoreRecognizerBeepVolumes()
             isListening = false
             isWakeListeningMode = false
             setListeningAnimationState(false)
@@ -829,9 +812,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
                     tvStatus?.text = ""
                     tvStatus?.visibility = View.GONE
                 }
-                if (scheduleWakeAfter) {
-                    scheduleAutoWakeListening(180L)
-                }
+                if (scheduleWakeAfter) scheduleAutoWakeListening(200L)
             }
         }
     }
@@ -874,7 +855,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         val normalizedLower = userText.lowercase(Locale.ROOT).trim()
         val nowMs = System.currentTimeMillis()
         if (normalizedLower == lastProcessedCommandKey && nowMs - lastProcessedCommandTimeMs < 2500L) {
-            scheduleAutoWakeListening(180L)
+            scheduleAutoWakeListening(200L)
             return
         }
         lastProcessedCommandKey = normalizedLower
@@ -1449,7 +1430,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         if (!isTtsReady || isFinishing || isDestroyed) return
         try {
             cancelAutoWakeListening()
-            restoreRecognizerBeepVolumes()
             applySmartLocale(textToSpeech, text)
             requestAudioFocusSafely()
             textToSpeech?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
@@ -1475,7 +1455,7 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         recognizerGeneration++
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
         stopSpeakingSafely()
-        restoreRecognizerBeepVolumes()
+        resumeBackgroundWakeServiceSafely()
         super.onPause()
     }
 
@@ -1483,7 +1463,6 @@ class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
         cancelAutoWakeListening()
         recognizerGeneration++
         stopListeningSafely(resetStatus = false, scheduleWakeAfter = false)
-        restoreRecognizerBeepVolumes()
         listenAnimHandler.removeCallbacks(listenPulseRunnable)
         lipSyncHandler.removeCallbacks(lipSyncRunnable)
         try {
